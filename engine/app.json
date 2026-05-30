@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "visual-novel-test",
-    "slug": "visual-novel-test",
+    "name": "vn-engine",
+    "slug": "vn-engine",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
