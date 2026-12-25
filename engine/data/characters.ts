@@ -8,15 +8,15 @@ export const characters: Record<string, Character> = {
     emotions: {
       neutral: {
         id: "neutral",
-        image: require("@/assets/characters/protagonist/Rin_Casual_Frown.png"),
+        image: require("@/assets/characters/protagonist/neutral.webp"),
       },
       happy: {
         id: "happy",
-        image: require("@/assets/characters/protagonist/Rin_Casual_OpenSmile_Blush.png"),
+        image: require("@/assets/characters/protagonist/happy.webp"),
       },
       sad: {
         id: "sad",
-        image: require("@/assets/characters/protagonist/sad_placeholder.png"),
+        image: require("@/assets/characters/protagonist/sad.webp"),
       },
     },
   },
@@ -27,19 +27,19 @@ export const characters: Record<string, Character> = {
     emotions: {
       neutral: {
         id: "neutral",
-        image: require("@/assets/characters/friend/Aiko_WinterUni_Frown.png"),
+        image: require("@/assets/characters/friend/neutral.webp"),
       },
       happy: {
         id: "happy",
-        image: require("@/assets/characters/friend/Aiko_WinterUni_Smile.png"),
+        image: require("@/assets/characters/friend/happy.webp"),
       },
       sad: {
         id: "sad",
-        image: require("@/assets/characters/friend/sad_placeholder.png"),
+        image: require("@/assets/characters/friend/sad.webp"),
       },
       angry: {
         id: "angry",
-        image: require("@/assets/characters/friend/Aiko_WinterUni_Angry.png"),
+        image: require("@/assets/characters/friend/angry.webp"),
       },
     },
   },
@@ -50,15 +50,15 @@ export const characters: Record<string, Character> = {
     emotions: {
       neutral: {
         id: "neutral",
-        image: require("@/assets/characters/friend2/Hana_casual_neutral.png"),
+        image: require("@/assets/characters/friend2/neutral.webp"),
       },
       happy: {
         id: "happy",
-        image: require("@/assets/characters/friend2/Hana_casual_smile.png"),
+        image: require("@/assets/characters/friend2/happy.webp"),
       },
       angry: {
         id: "angry",
-        image: require("@/assets/characters/friend2/Hana_casual_Upset.png"),
+        image: require("@/assets/characters/friend2/angry.webp"),
       },
     },
   },
@@ -69,15 +69,15 @@ export const characters: Record<string, Character> = {
     emotions: {
       neutral: {
         id: "neutral",
-        image: require("@/assets/characters/cat/cat-neutral.png"),
+        image: require("@/assets/characters/cat/neutral.webp"),
       },
       happy: {
         id: "happy",
-        image: require("@/assets/characters/cat/cat-happy.webp"),
+        image: require("@/assets/characters/cat/happy.webp"),
       },
       box: {
         id: "box",
-        image: require("@/assets/characters/cat/cat-in-box.png"),
+        image: require("@/assets/characters/cat/box.webp"),
       },
     },
   },
