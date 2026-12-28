@@ -1,15 +1,16 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { stories } from "./server";
 
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
-  plugins: [react()],
+  plugins: [react(), stories(path.resolve(__dirname, "../stories"))],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@core": path.resolve(__dirname, "../core"),
       "@engine": path.resolve(__dirname, "../engine"),
     },
   },
@@ -21,7 +22,9 @@ export default defineConfig(async () => ({
   server: {
     port: 1420,
     strictPort: true,
-    // The story format, the art and the fonts come from the engine next door.
+    // No other site may talk to the server: it writes files.
+    cors: false,
+    // The rules come from core/, and the fonts from the engine next door.
     fs: { allow: [".."] },
     host: host || false,
     hmr: host

@@ -1,56 +1,37 @@
-# VN Engine
+# The engine
 
-The half of [Sora Engine](../README.md) that plays the story: a visual novel engine for Android, iOS and the web, from one codebase.
+The half of [Sora Engine](../README.md) that plays a story, on Android, iOS and the web from one codebase.
 
-- **Scenes:** dialogue, branching choices and endings, read from one JSON file.
-- **Memory:** facts, money, friendships, and scenes that come back after a number of lines.
-- **Saves:** progress is stored on every line and picked up from the title screen.
-- **Sound:** music, effects and voice lines through `expo-av`, each with its volume.
-- **Characters:** sprites with one picture per emotion, and entrance animations.
-
-## Writing a scene
-
-The [editor](../editor) writes this file for you. By hand, a scene in [`data/story.json`](data/story.json) looks like this:
-
-```json
-"money_scene": {
-  "name": "Money on the ground",
-  "background": "street",
-  "lines": [
-    { "text": "It's a ¥1000 bill! Someone must have dropped it." }
-  ],
-  "choices": [
-    {
-      "text": "Take the money",
-      "to": "take_money_scene",
-      "effects": { "money": 1000, "flags": { "took_money": true }, "notice": "You got ¥1000" }
-    },
-    { "text": "Leave it there", "to": "leave_money_scene" }
-  ]
-}
-```
-
-Without choices, `next` says where the scene goes, with a condition when it depends on what happened, and `ending` closes the story. Every field is described in [`lib/story/types.ts`](lib/story/types.ts).
-
-Backgrounds, characters and sounds go by the names in [`data/library.json`](data/library.json). A new one also needs its `require` in `backgrounds.ts`, `characters.ts` or `sounds.ts`, because Metro only bundles files it can see in the code. A test checks that the lists match.
-
-## Where things are
-
-```
-app/            the screen Expo opens
-components/     title, stage, sprites, menus, ending
-data/           the sample story and the library of art and sound
-lib/
-  story/        the story format, its rules and their tests
-  player.ts     the current playthrough and its save
-  audio.ts      music, effects and voices
-```
+- **Reading:** text letter by letter, a log of what was said, going back a line, automatic pages, and skipping what was already read.
+- **Saves:** every line is saved by itself, and there are slots to save by hand.
+- **Settings:** text size and speed, and the volume of music, sounds and voices.
+- **Endings:** the title screen lists the ones already found.
 
 ## Running it
 
 ```bash
 npm install
-npm run web       # or: npm run android, npm run ios
-npm test
-npx tsc --noEmit
+npm run web                                         # or: npm run android, npm run ios
+SORA_STORY=../stories/my-story npm run web          # with more than one story
+npm run build                                       # the game for the browser, in dist/
 ```
+
+Each of these first packs a story into `story/`, because Metro only bundles files it can see in the code. That folder is made by `node ../sora.ts pack`: change the story in `stories/` instead.
+
+## Where things are
+
+```
+App.tsx         loads the fonts and picks the screen
+components/     title, stage, people, menus, log, saves, ending
+lib/
+  bundle.ts     the packed story, or the one the editor sends
+  player.ts     the current playthrough, its saves and its log
+  audio.ts      music, sounds and voices
+  settings.ts   what the player chose
+```
+
+What a story can do is in [`core/`](../core), not here. This half only shows it.
+
+## Inside the editor
+
+The editor opens the engine with `?preview`, and leaves the open story in `localStorage` under `sora:preview`. The engine follows it as it changes, stays on the same line, and never touches the player's saves.

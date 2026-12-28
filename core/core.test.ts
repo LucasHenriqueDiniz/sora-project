@@ -7,7 +7,7 @@ import { explore } from "./explore.ts";
 import { blankStory, readProject, stepAt, writeProject } from "./project.ts";
 import { advance, canResume, choose, currentLine, fill, frames, openChoices, start } from "./run.ts";
 import { parseScript, writeScript } from "./script.ts";
-import type { Story } from "./types.ts";
+import type { Scene, Story } from "./types.ts";
 
 const files = ["places/street.webp", "places/school.webp", "people/rin/neutral.webp", "people/rin/happy.webp", "voices/hello.mp3", "sounds/bell.mp3", "music/calm.mp3"];
 const settings = { title: "Test", start: "one", people: { rin: { name: "Rin" } }, values: { money: { start: 0 }, met: { start: false } } };
@@ -59,6 +59,21 @@ test("writing a script gives back what was read", () => {
   const { scenes, problems } = parseScript(EVERYTHING, "a");
   assert.deepEqual(problems, []);
   assert.equal(writeScript(scenes), EVERYTHING);
+});
+
+test("what is half written can still be read, so the editor can go on with it", () => {
+  const scenes: Record<string, Scene> = {
+    one: {
+      name: "One",
+      file: "01-start",
+      steps: [{ do: "place", place: "street" }, { do: "say", text: "" }, { do: "say", who: "rin", text: "", if: [{ name: "money", is: ">=", value: 1 }] }, { do: "say", text: "", if: [{ name: "cat", is: "==", value: true }] }, { do: "notice", text: "" }, { do: "note", text: "" }],
+      choices: [{ text: "", to: "", steps: [{ do: "notice", text: "" }] }, { text: "Go", to: "", steps: [] }],
+    },
+    two: { name: "Two", file: "01-start", steps: [], ending: { title: "" } },
+  };
+  const again = parseScript(writeScript(scenes), "01-start");
+  assert.deepEqual(again.problems, []);
+  assert.deepEqual(again.scenes, scenes);
 });
 
 test("the sample story is right, and is already in the standard layout", () => {

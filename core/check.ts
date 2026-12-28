@@ -74,7 +74,9 @@ export function check({ story, library, marks, problems }: Project): Problem[] {
           text(line, one.text);
           if (!one.text.trim()) say(line, "This line has no text.");
           if (!place) {
-            say(line, "Nobody can see where this happens. Start the scene with a place, such as @place street");
+            // A story that was just started has no pictures to pick from yet.
+            if (Object.keys(library.places).length) say(line, "Nobody can see where this happens. Start the scene with a place, such as @place street");
+            else say(line, "This story has no places yet. Put a picture in places/ and start the scene with it, such as @place street", "warning");
             place = true;
           }
           if (one.who) {
@@ -109,6 +111,7 @@ export function check({ story, library, marks, problems }: Project): Problem[] {
           break;
         case "notice":
           text(line, one.text);
+          if (!one.text.trim()) say(line, "This notice has no text.");
           break;
         case "later":
           scenes(line, one.scene);
@@ -129,7 +132,7 @@ export function check({ story, library, marks, problems }: Project): Problem[] {
       condition(line, choice.if);
       text(line, choice.text);
       if (!choice.text.trim()) say(line, "This choice has no text.");
-      if (!choice.to) say(line, `“${choice.text}” leads nowhere yet.`);
+      if (!choice.to) say(line, `“${choice.text}” leads nowhere yet. Say where it goes: * ${choice.text || "Help the cat"} -> a_scene`);
       scenes(line, choice.to);
       choice.steps.forEach((one) => step(one, line));
     });
@@ -150,6 +153,7 @@ export function check({ story, library, marks, problems }: Project): Problem[] {
     else if (!scene.go?.length && !scene.choices?.length && !scene.ending && !isCutIn(story, id)) {
       say(mark?.scene, `${id} just stops. Add an exit (-> scene), choices or an @ending.`);
     }
+    if (scene.ending && !scene.ending.title.trim()) say(mark?.scene, `The ending of ${id} has no title. Write it like this: @ending "Good company" Last words.`);
   }
 
   for (const name of Object.keys(story.values)) {

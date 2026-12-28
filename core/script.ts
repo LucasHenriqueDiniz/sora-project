@@ -102,8 +102,8 @@ export function parseScript(text: string, file: string): Script {
       const arrow = rest.lastIndexOf("->");
       const words = rest.slice(1, arrow < 0 ? undefined : arrow).trim();
       const to = arrow < 0 ? "" : rest.slice(arrow + 2).trim();
-      if (!words) fail("This choice has no text.");
-      if (!isId(to)) fail("A choice says where it goes: * Help the cat -> help_cat");
+      // One that is not finished yet can still be read. check.ts asks for the rest.
+      if (to && !isId(to)) fail("A choice says where it goes: * Help the cat -> help_cat");
       if (scene.go || scene.ending) return void fail("This scene already ends in another way. It can have choices, exits or an ending.");
       choice = { text: words, to: isId(to) ? to : "", steps: [], ...when };
       (scene.choices ??= []).push(choice);
@@ -127,7 +127,6 @@ export function parseScript(text: string, file: string): Script {
     if (ended()) return;
     const spoken = rest.startsWith("\\") ? null : SPEAKER.exec(rest);
     const words = spoken ? spoken[3] ?? "" : rest.replace(/^\\/, "");
-    if (!words) fail("This line has no text.");
     add({
       do: "say",
       ...(spoken && { who: spoken[1] }),
@@ -212,12 +211,12 @@ export function parseScript(text: string, file: string): Script {
           return put({ do: "set", name: parts[1], how: parts[2] as "=" | "+" | "-", value });
         }
         case "notice":
-          return all ? put({ do: "notice", text: all }) : wrong();
+          return put({ do: "notice", text: all });
         case "later":
           if (!/^\d+$/.test(words[0] ?? "") || !isId(words[1]) || words.length > 2) return wrong();
           return put({ do: "later", lines: Number(words[0]), scene: words[1] });
         case "ending": {
-          const parts = /^"(.+?)"(?:\s+(.*))?$/.exec(all);
+          const parts = /^"(.*?)"(?:\s+(.*))?$/.exec(all);
           if (!parts) return wrong();
           if (scene!.choices || scene!.go) return void fail("This scene already ends in another way. It can have choices, exits or an ending.");
           scene!.ending = { title: parts[1], ...(parts[2] && { text: parts[2] }) };
@@ -280,7 +279,8 @@ export function writeStep(step: Step): string {
       const text = step.text.replace(/\s*\n\s*/g, " ").trim();
       if (step.who) return `${step.who}${step.face ? ` ${step.face}` : ""}: ${text}${end}`;
       // A backslash keeps the narrator from being read as something else.
-      return (/^(==|\/\/|->|[@*\\])/.test(text) || SPEAKER.test(text) ? "\\" : "") + text + end;
+      // Alone, it is a line still to be written.
+      return (!text || /^(==|\/\/|->|[@*\\])/.test(text) || SPEAKER.test(text) ? "\\" : "") + text + end;
     }
     case "place":
       return words("@place", step.place, step.with);

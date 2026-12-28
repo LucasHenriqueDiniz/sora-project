@@ -68,7 +68,8 @@ const commands: Record<string, () => void | Promise<void>> = {
     const errors = problems.filter((problem) => problem.level === "error").length;
     const scenes = Object.values(project.story.scenes);
     const lines = scenes.flatMap((scene) => scene.steps).filter((step) => step.do === "say").length;
-    console.log(`${scenes.length} scenes, ${lines} lines. ${errors} errors, ${problems.length - errors} warnings.`);
+    const count = (number: number, what: string) => `${number} ${what}${number === 1 ? "" : "s"}`;
+    console.log(`${count(scenes.length, "scene")}, ${count(lines, "line")}. ${count(errors, "error")}, ${count(problems.length - errors, "warning")}.`);
     if (errors) process.exitCode = 1;
   },
 
