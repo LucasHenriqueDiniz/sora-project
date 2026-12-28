@@ -5,10 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fs;
 use std::path::Path;
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 use uuid::Uuid;
 use std::path::PathBuf;
-// use tauri::Manager;
 
 // Helper para converter erros do Tauri para String
 fn to_string_error<E: std::error::Error>(err: E) -> String {
@@ -68,129 +67,112 @@ struct ProjectStructure {
     files: Vec<ProjectFile>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct CreateProjectRequest {
-    name: String,
+/// What the editor needs to show and save an open project.
+#[derive(Debug, Serialize)]
+struct OpenProject {
     path: String,
-    engine: String,
+    name: String,
     author: String,
-    description: String,
-    settings: RequestSettings,
-    build: RequestBuild,
+    /// The text of story.json. Empty when the project has none yet.
+    story: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct RequestSettings {
-    resolution: Resolution,
-    text_speed: i32,
-    auto_save_interval: i32,
-    language: String,
+const STORY_FILE: &str = "story.json";
+
+#[tauri::command]
+fn projects_folder(app: tauri::AppHandle) -> Result<String, String> {
+    let documents = app.path().document_dir().map_err(to_string_error)?;
+    Ok(documents.join("Sora").to_string_lossy().into_owned())
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct RequestBuild {
-    output_format: String,
-    target_platforms: Vec<String>,
+/// Makes a folder with the project file and the story inside. Never touches a folder that has something in it.
+#[tauri::command]
+fn create_project(folder: String, name: String, author: String, story: String) -> Result<OpenProject, String> {
+    let name = name.trim().to_string();
+    let invalid = |c: char| c.is_control() || "<>:\"/\\|?*".contains(c);
+    if name.is_empty() || name.ends_with('.') || name.contains(invalid) {
+        return Err("Use a name without \\ / : * ? \" < > | and without a dot at the end.".to_string());
+    }
+
+    let project_dir = Path::new(&folder).join(&name);
+    let in_use = fs::read_dir(&project_dir).map(|mut entries| entries.next().is_some()).unwrap_or(false);
+    if in_use {
+        return Err(format!("{} already exists and is not empty.", project_dir.display()));
+    }
+    fs::create_dir_all(&project_dir).map_err(|e| format!("Could not create the folder: {}", e))?;
+
+    let config = json!({
+        "file_version": 2,
+        "project_id": Uuid::new_v4().to_string(),
+        "project_name": name,
+        "author": author,
+        "engine_version": "1.0",
+    });
+    write_safely(&project_dir.join(STORY_FILE), &story)?;
+    write_safely(
+        &project_dir.join(format!("{}.sora", name)),
+        &serde_json::to_string_pretty(&config).map_err(to_string_error)?,
+    )?;
+
+    Ok(OpenProject { path: project_dir.to_string_lossy().into_owned(), name, author, story })
+}
+
+/// Opens a project from its folder or from its .sora file.
+#[tauri::command]
+fn open_project(path: String) -> Result<OpenProject, String> {
+    let given = PathBuf::from(&path);
+    let project_dir = if given.is_file() {
+        given.parent().map(Path::to_path_buf).ok_or("This file has no folder.")?
+    } else {
+        given.clone()
+    };
+    let project_file = if given.is_file() {
+        given
+    } else {
+        fs::read_dir(&project_dir)
+            .map_err(|_| format!("{} is not there any more.", path))?
+            .flatten()
+            .map(|entry| entry.path())
+            .find(|file| file.extension().is_some_and(|extension| extension == "sora"))
+            .ok_or_else(|| format!("There is no .sora file in {}.", path))?
+    };
+
+    let text = fs::read_to_string(&project_file).map_err(|e| format!("Could not read the project: {}", e))?;
+    let config: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("The project file is damaged: {}", e))?;
+    let field = |key: &str| config[key].as_str().unwrap_or_default().to_string();
+
+    // Projects made before stories had a file simply start with an empty one.
+    let story_path = project_dir.join(STORY_FILE);
+    let story = if story_path.exists() {
+        fs::read_to_string(&story_path).map_err(|e| format!("Could not read the story: {}", e))?
+    } else {
+        String::new()
+    };
+
+    let name = match field("project_name") {
+        name if name.is_empty() => project_file.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+        name => name,
+    };
+    Ok(OpenProject { path: project_dir.to_string_lossy().into_owned(), name, author: field("author"), story })
 }
 
 #[tauri::command]
-async fn create_project(
-    window: tauri::Window,
-    config: CreateProjectRequest,
-) -> Result<ProjectStructure, String> {
-    let project_dir = Path::new(&config.path).join(&config.name);
-
-    // Primeiro, criar o diretório do projeto
-    fs::create_dir_all(&project_dir)
-        .map_err(|e| format!("Failed to create project directory: {}", e))?;
-
-    window.emit("project-event", json!({
-        "type": "action",
-        "data": {
-            "type": "info",
-            "message": "Starting project creation..."
-        }
-    })).map_err(to_string_error)?;
-
-    // Create directory structure
-    let dirs = [
-        "Content",
-        "Content/Characters",
-        "Content/Backgrounds",
-        "Content/Music",
-        "Content/SoundEffects",
-        "Content/Scripts",
-        "Content/UI",
-        "Config",
-        "Saved",
-        "Saved/Logs",
-        "Saved/Backup",
-    ];
-
-    for dir in dirs.iter() {
-        window.emit("project-event", json!({
-            "type": "action",
-            "data": {
-                "type": "info",
-                "message": format!("Creating directory: {}", dir)
-            }
-        })).map_err(to_string_error)?;
-
-        let full_path = project_dir.join(dir);
-        fs::create_dir_all(&full_path)
-            .map_err(|e| format!("Failed to create directory {}: {}", dir, e))?;
+fn save_story(path: String, story: String) -> Result<(), String> {
+    let project_dir = Path::new(&path);
+    if !project_dir.is_dir() {
+        return Err(format!("{} is not there any more.", path));
     }
+    write_safely(&project_dir.join(STORY_FILE), &story)
+}
 
-    window.emit("project-event", json!({
-        "type": "action",
-        "data": {
-            "type": "info",
-            "message": "Creating project configuration..."
-        }
-    })).map_err(to_string_error)?;
-
-    // Create project file
-    let project_config = ProjectConfig {
-        file_version: 1,
-        project_id: Uuid::new_v4().to_string(),
-        project_name: config.name.clone(),
-        engine_version: "1.0".to_string(),
-        description: config.description,
-        author: config.author,
-        settings: ProjectSettings {
-            resolution: config.settings.resolution,
-            text_speed: config.settings.text_speed,
-            auto_save_interval: config.settings.auto_save_interval,
-        },
-        build: BuildSettings {
-            output_format: "react-native".to_string(),
-            target_platforms: vec!["android".to_string(), "ios".to_string()],
-        },
-        editor_state: EditorState {
-            last_opened_files: vec![],
-            recent_scenes: vec![],
-        },
-    };
-
-    // Save config
-    fs::write(
-        project_dir.join(format!("{}.sora", config.name)),
-        serde_json::to_string_pretty(&project_config).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-
-    window.emit("project-event", json!({
-        "type": "action",
-        "data": {
-            "type": "info",
-            "message": "Project created successfully!"
-        }
-    })).map_err(to_string_error)?;
-
-    Ok(ProjectStructure {
-        config: project_config,
-        files: read_dir_filtered(&project_dir.to_string_lossy()).map_err(|e| e.to_string())?,
-    })
+/// Writes next to the file and then swaps, so a crash halfway never leaves half a story.
+fn write_safely(path: &Path, content: &str) -> Result<(), String> {
+    let mut draft = path.as_os_str().to_owned();
+    draft.push(".tmp");
+    fs::write(&draft, content)
+        .and_then(|_| fs::rename(&draft, path))
+        .map_err(|e| format!("Could not write {}: {}", path.display(), e))
 }
 
 #[tauri::command]
@@ -508,7 +490,10 @@ fn main() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            projects_folder,
             create_project,
+            open_project,
+            save_story,
             read_project_files,
             read_file,
             save_editor_state,

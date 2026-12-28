@@ -10,6 +10,7 @@ export default defineConfig(async () => ({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "@engine": path.resolve(__dirname, "../engine"),
     },
   },
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
@@ -20,6 +21,8 @@ export default defineConfig(async () => ({
   server: {
     port: 1420,
     strictPort: true,
+    // The story format, the art and the fonts come from the engine next door.
+    fs: { allow: [".."] },
     host: host || false,
     hmr: host
       ? {

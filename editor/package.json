@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:player": "node scripts/build-player.mjs",
+    "build:all": "node scripts/build-player.mjs && tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri"
   },

@@ -46,6 +46,11 @@ export function check(story: Story, library: Library): Problem[] {
     if (scene.lines.some((line) => !line.text.trim())) say("has a line with no text.");
     if (scene.choices?.some((choice) => !choice.text.trim())) say("has a choice with no text.");
     if (exits(scene).some((to) => !story.scenes[to])) say("leads to a scene that does not exist.");
+    const conditions = [...scene.lines, ...(scene.next ?? [])].map((part) => part.if);
+    const effects = [scene.effects, ...(scene.choices ?? []).map((choice) => choice.effects)];
+    if (conditions.some((condition) => condition?.kind === "flag" && !condition.flag) || effects.some((effect) => "" in (effect?.flags ?? {}))) {
+      say("has a fact with no name.");
+    }
     if (!library.backgrounds[scene.background]) say("has no background.");
     for (const character of scene.characters ?? []) {
       if (!library.characters[character.id]) say(`shows someone unknown: ${character.id}.`);

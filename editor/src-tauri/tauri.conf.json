@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "build": {
-    "beforeDevCommand": "yarn dev",
-    "beforeBuildCommand": "yarn build",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build:all",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },
@@ -29,9 +29,11 @@
       {
         "fullscreen": false,
         "resizable": true,
-        "title": "Sora Project",
-        "width": 1200,
-        "height": 800,
+        "title": "Sora Engine",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 980,
+        "minHeight": 620,
         "decorations": false,
         "visible": true,
         "dragDropEnabled": false

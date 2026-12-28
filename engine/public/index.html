@@ -11,6 +11,10 @@
     </style>
   </head>
   <body>
+    <script>
+      // Opened as a file, as the editor does: the router only knows the folder's address.
+      history.replaceState(null, "", location.href.replace("/index.html", "/"));
+    </script>
     <noscript>Sora Engine needs JavaScript to run.</noscript>
     <div id="root"></div>
   </body>
