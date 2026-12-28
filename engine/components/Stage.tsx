@@ -1,128 +1,162 @@
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, BackHandler, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { currentLine, fill, openChoices, placeActors } from "@core/run.ts";
+import type { Progress } from "@core/types.ts";
 import { colors, fonts, WIDE } from "@/constants/theme";
-import library from "@/data/library.json";
-import { nudgeMusic, playMusic, playSound, playVoice } from "@/lib/audio";
+import { click, nudgeMusic, playMusic, playSound, playVoice } from "@/lib/audio";
 import { usePlayer } from "@/lib/player";
-import { useSettingsStore } from "@/lib/stores/settingsStore";
-import { currentBackground, currentLine, onStage, openChoices, type Progress } from "@/lib/story";
+import { useSettings } from "@/lib/settings";
 import Backdrop from "./Backdrop";
 import ChapterCard from "./ChapterCard";
+import LogPanel from "./LogPanel";
 import Notices from "./Notices";
 import PhoneMenu from "./PhoneMenu";
-import Sprite, { isSmall, smallHeight } from "./Sprite";
+import QuickBar, { type Sheet } from "./QuickBar";
+import SavesPanel from "./SavesPanel";
+import Sprite, { smallHeight } from "./Sprite";
 import Typewriter from "./Typewriter";
-
-const names = library.characters as Record<string, { name: string }>;
 
 /** Plays the scene the story is at. */
 export default function Stage({ progress }: { progress: Progress }) {
-  const { story, next, choose } = usePlayer();
-  const { dialogSpeed, autoSkip } = useSettingsStore();
+  const { bundle, cues, playing, fresh, again, next, back, choose, play } = usePlayer();
+  const { textSpeed, textSize, skipUnread, motion } = useSettings();
+  const { story, library, files } = bundle;
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const wide = width >= WIDE;
-  const [menu, setMenu] = useState(false);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [hidden, setHidden] = useState(false);
 
-  const scene = story.scenes[progress.scene];
   const line = currentLine(story, progress);
-  const lineKey = `${progress.scene}:${progress.line}`;
-  const [typed, setTyped] = useState<string | null>(null);
-  const done = !line || typed === lineKey;
+  const text = line ? fill(line.text, progress.values) : "";
+  const [typed, setTyped] = useState<Progress | null>(null);
+  const done = !line || typed === progress || again || playing === "skip";
   const choices = openChoices(story, progress);
   const choosing = done && choices.length > 0;
-  const cast = onStage(story, progress);
-  const [boxHeight, setBoxHeight] = useState(170);
+  const { people, place, with: transition } = progress.stage;
+  const [boxHeight, setBoxHeight] = useState(200);
   // Choices cover people's skirts, but would cover the whole cat. There they go above it.
-  const onlySmall = cast.length > 0 && cast.every((character) => isSmall(character.id));
+  const [small, setSmall] = useState<Record<string, boolean>>({});
+  const onSmall = useCallback((who: string, is: boolean) => setSmall((all) => (all[who] === is ? all : { ...all, [who]: is })), []);
+  const onlySmall = people.length > 0 && people.every((actor) => small[actor.who]);
 
   useEffect(() => {
-    playMusic(progress.music);
-  }, [progress.music]);
+    playMusic(progress.music ? files[library.music[progress.music]] : undefined);
+  }, [progress.music, files, library]);
 
-  // The scene's own sound plays when it starts, not when a save opens in the middle of it.
-  const heard = useRef<string | null>(progress.line > 0 ? progress.scene : null);
+  const quake = useRef(new Animated.Value(0)).current;
+  const flash = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (heard.current !== progress.scene) {
-      heard.current = progress.scene;
-      if (scene.sound) playSound(scene.sound);
+    playVoice(playing !== "skip" && line?.voice ? files[library.voices[line.voice]] : undefined);
+    for (const cue of cues) {
+      if (cue.do === "sound" && playing !== "skip") playSound(files[library.sounds[cue.name]]);
+      if (!motion) continue;
+      const to = (value: Animated.Value, toValue: number, duration: number) => Animated.timing(value, { toValue, duration, useNativeDriver: true });
+      if (cue.do === "shake") Animated.loop(Animated.sequence([7, -7, 4, -4, 0].map((far) => to(quake, far, 45))), { iterations: 2 }).start();
+      if (cue.do === "flash") Animated.sequence([to(flash, 0.85, 60), to(flash, 0, 420)]).start();
     }
-    if (line?.sound) playSound(line.sound);
-    playVoice(line?.voice);
-    // One sound per line, however many times the screen draws it.
+    // Once per step of the story, however many times the screen draws it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lineKey]);
-
+  }, [cues]);
   useEffect(() => () => void playVoice(undefined), []);
 
   const forward = useCallback(() => {
     nudgeMusic();
-    if (!done) setTyped(lineKey);
+    if (hidden) setHidden(false);
+    else if (playing === "skip") play("by-hand");
+    else if (!done) setTyped(progress);
     else if (!choosing) next();
-  }, [done, choosing, lineKey, next]);
+  }, [hidden, playing, done, choosing, progress, next, play]);
 
+  // Turning the pages by itself.
   useEffect(() => {
-    if (!autoSkip || !done || choosing || menu) return;
-    const timer = setTimeout(next, 1100 + (line?.text.length ?? 0) * 28);
+    if (playing === "by-hand" || sheet || hidden) return;
+    if (playing === "skip" && (choosing || (fresh && !skipUnread))) {
+      setTyped(null);
+      return play("by-hand");
+    }
+    if (!done || choosing) return;
+    const timer = setTimeout(next, playing === "skip" ? 70 : 1100 + text.length * 28);
     return () => clearTimeout(timer);
-  }, [autoSkip, done, choosing, menu, next, lineKey, line]);
+  }, [playing, sheet, hidden, choosing, fresh, skipUnread, done, next, play, text, progress]);
 
   useEffect(() => {
-    if (Platform.OS !== "web" || menu) return;
+    if (Platform.OS !== "web" || sheet) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(true);
-      else if (choosing && choices[Number(event.key) - 1]) choose(choices[Number(event.key) - 1]);
-      else if ((event.key === " " || event.key === "Enter" || event.key === "ArrowRight") && !event.repeat) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "escape") setSheet("phone");
+      else if (choosing && choices[Number(key) - 1]) choose(choices[Number(key) - 1]);
+      else if (key === "arrowleft" || key === "pageup") back();
+      else if (key === "h") setHidden((now) => !now);
+      else if (key === "l") setSheet("log");
+      else if (key === "a") play(playing === "auto" ? "by-hand" : "auto");
+      else if (key === "s") play(playing === "skip" ? "by-hand" : "skip");
+      else if ((key === " " || key === "enter" || key === "arrowright") && !event.repeat) {
         // A focused choice answers Enter by itself.
-        if (choosing) return;
+        if (choosing && !hidden) return;
         event.preventDefault();
         forward();
       }
     };
+    // The wheel turns the pages back, as in most visual novels.
+    let last = 0;
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY >= 0 || Date.now() - last < 160) return;
+      last = Date.now();
+      back();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menu, choosing, choices, choose, forward]);
+    window.addEventListener("wheel", onWheel, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("wheel", onWheel);
+    };
+  }, [sheet, hidden, playing, choosing, choices, choose, back, play, forward]);
 
   useEffect(() => {
-    const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      setMenu(true);
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      setSheet("phone");
       return true;
     });
-    return () => back.remove();
+    return () => listener.remove();
   }, []);
 
-  const speaker = line?.speaker ? names[line.speaker]?.name ?? line.speaker : null;
-  const speakerOnStage = cast.some((character) => character.id === line?.speaker);
+  const speaker = line?.who ? story.people[line.who]?.name ?? line.who : null;
+  const speakerOnStage = people.some((actor) => actor.who === line?.who);
 
   return (
     <View style={styles.stage}>
-      <Backdrop name={currentBackground(story, progress)} />
-      {cast.map((character, index) => (
-        <Sprite
-          key={`${progress.scene}:${character.id}`}
-          character={character}
-          x={place(index, cast.length, wide)}
-          stage={{ width, height }}
-          crowded={cast.length > 1}
-          dimmed={Boolean(line?.speaker) && speakerOnStage && character.id !== line?.speaker}
-          floor={boxHeight}
-        />
-      ))}
+      <Animated.View style={[styles.picture, { transform: [{ translateX: quake }] }]}>
+        <Backdrop name={place} transition={transition} />
+        {placeActors(people, wide ? 0.32 : 0.5).map(({ actor, x }) => (
+          <Sprite
+            key={actor.who}
+            actor={actor}
+            x={x}
+            stage={{ width, height }}
+            crowded={people.length > 1}
+            dimmed={speakerOnStage && actor.who !== line?.who}
+            floor={boxHeight}
+            onSmall={onSmall}
+          />
+        ))}
+      </Animated.View>
 
-      <LinearGradient pointerEvents="none" colors={["rgba(23,18,43,0)", "rgba(23,18,43,0.7)"]} style={styles.shade} />
-      <Pressable style={styles.touch} onPress={forward} accessibilityLabel="Next line" />
+      {!hidden && <LinearGradient pointerEvents="none" colors={["rgba(23,18,43,0)", "rgba(23,18,43,0.8)"]} style={styles.shade} />}
+      <Pressable style={styles.touch} onPress={forward} accessibilityLabel={hidden ? "Show the text" : "Next line"} />
 
-      {choosing && (
+      {choosing && !hidden && (
         <View style={[styles.choices, { bottom: boxHeight + 16 + (onlySmall ? smallHeight(height) : 0) }]} pointerEvents="box-none">
-          {choices.map((choice) => (
+          {choices.map((choice, index) => (
             <ChoiceButton
-              key={choice.text}
-              label={choice.text}
+              key={index}
+              label={fill(choice.text, progress.values)}
               onPress={() => {
-                playSound("click");
+                click();
                 choose(choice);
               }}
             />
@@ -130,53 +164,47 @@ export default function Stage({ progress }: { progress: Progress }) {
         </View>
       )}
 
-      {line && (
+      {!hidden && (
         <View
-          pointerEvents="none"
-          style={[styles.dock, { paddingBottom: insets.bottom + (wide ? 28 : 16) }]}
+          pointerEvents="box-none"
+          style={[styles.dock, { paddingBottom: insets.bottom + (wide ? 14 : 6) }]}
           onLayout={(event) => setBoxHeight(event.nativeEvent.layout.height)}
         >
-          <View style={styles.dialogue}>
-            {speaker && (
-              <View style={styles.nameTag}>
-                <Text style={styles.name}>{speaker}</Text>
+          {line && (
+            <View style={styles.dialogue} pointerEvents="none">
+              {speaker && (
+                <View style={[styles.nameTag, story.people[line.who!]?.color ? { backgroundColor: story.people[line.who!].color } : null]}>
+                  <Text style={styles.name}>{speaker}</Text>
+                </View>
+              )}
+              <View style={styles.box}>
+                <Typewriter key={`${progress.scene}:${progress.step}`} text={text} speed={textSpeed} size={textSize} done={done} onDone={() => setTyped(progress)} />
               </View>
-            )}
-            <View style={styles.box}>
-              <Typewriter
-                key={lineKey}
-                text={line.text}
-                speed={dialogSpeed}
-                done={done}
-                onDone={() => setTyped(lineKey)}
-                shake={line.shake}
-              />
+              {done && !choosing && <NextMark />}
             </View>
-            {done && !choosing && <NextMark />}
-          </View>
+          )}
+          <QuickBar open={setSheet} hide={() => setHidden(true)} />
         </View>
       )}
 
+      <Animated.View pointerEvents="none" style={[styles.flash, { opacity: flash }]} />
       <ChapterCard title={progress.chapter} />
       <Notices top={insets.top + 16} />
-      <Pressable
-        onPress={() => setMenu(true)}
-        accessibilityRole="button"
-        accessibilityLabel="Phone"
-        style={[styles.phone, { top: insets.top + 14, right: wide ? 24 : 14 }]}
-      >
-        <Ionicons name="phone-portrait-outline" size={24} color={colors.cream} />
-      </Pressable>
-      {menu && <PhoneMenu onClose={() => setMenu(false)} />}
+      {!hidden && (
+        <Pressable
+          onPress={() => setSheet("phone")}
+          accessibilityRole="button"
+          accessibilityLabel="Phone"
+          style={[styles.phone, { top: insets.top + 14, right: wide ? 24 : 14 }]}
+        >
+          <Ionicons name="phone-portrait-outline" size={24} color={colors.cream} />
+        </Pressable>
+      )}
+      {sheet === "phone" && <PhoneMenu onClose={() => setSheet(null)} />}
+      {sheet === "log" && <LogPanel onClose={() => setSheet(null)} />}
+      {sheet === "save" && <SavesPanel mode="save" onClose={() => setSheet(null)} />}
     </View>
   );
-}
-
-/** One in the middle, two apart, three spread out. Closer together on a wide screen. */
-function place(index: number, count: number, wide: boolean): number {
-  if (count === 1) return 0.5;
-  const span = wide ? 0.16 * count : 0.46 + 0.04 * count;
-  return 0.5 - span / 2 + (span * index) / (count - 1);
 }
 
 function ChoiceButton({ label, onPress }: { label: string; onPress: () => void }) {
@@ -208,6 +236,8 @@ function NextMark() {
 
 const styles = StyleSheet.create({
   stage: { flex: 1, backgroundColor: colors.ink, overflow: "hidden" },
+  picture: { ...StyleSheet.absoluteFillObject },
+  flash: { ...StyleSheet.absoluteFillObject, backgroundColor: "#fff", zIndex: 4 },
   shade: { position: "absolute", left: 0, right: 0, bottom: 0, height: "38%", zIndex: 1 },
   touch: { ...StyleSheet.absoluteFillObject, zIndex: 2 },
   dock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 14, alignItems: "center", zIndex: 3 },

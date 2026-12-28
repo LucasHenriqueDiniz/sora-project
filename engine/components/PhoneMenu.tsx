@@ -5,23 +5,27 @@ import { usePlayer } from "@/lib/player";
 import Button from "./Button";
 import Friends from "./Friends";
 import Panel from "./Panel";
+import SavesPanel from "./SavesPanel";
 import SettingsPanel from "./SettingsPanel";
 
 /** The phone in the corner of the game: what you have, who you know and the way out. */
 export default function PhoneMenu({ onClose }: { onClose: () => void }) {
-  const [settings, setSettings] = useState(false);
+  const [open, setOpen] = useState<"settings" | "save" | "load" | null>(null);
   const { progress, preview, toTitle } = usePlayer();
   if (!progress) return null;
-  if (settings) return <SettingsPanel onClose={() => setSettings(false)} />;
+  if (open === "settings") return <SettingsPanel onClose={() => setOpen(null)} />;
+  if (open) return <SavesPanel mode={open} onClose={() => setOpen(null)} />;
 
   return (
     <Panel title="Phone" onClose={onClose}>
       {progress.chapter && <Text style={styles.chapter}>{progress.chapter}</Text>}
       <Friends progress={progress} />
-      <Button label="Settings" icon="options-outline" onPress={() => setSettings(true)} />
+      {!preview && <Button label="Save" icon="bookmark-outline" onPress={() => setOpen("save")} />}
+      {!preview && <Button label="Load" icon="folder-open-outline" onPress={() => setOpen("load")} />}
+      <Button label="Settings" icon="options-outline" onPress={() => setOpen("settings")} />
       <Button label="Back to the title" icon="exit-outline" onPress={toTitle} />
       <Text style={styles.note}>
-        {preview ? "Playing from the editor. Nothing is saved." : "The game saves by itself on every line."}
+        {preview ? "Playing from the editor. Nothing is saved." : "The game also saves by itself on every line."}
       </Text>
     </Panel>
   );

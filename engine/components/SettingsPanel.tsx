@@ -1,8 +1,8 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "@/constants/theme";
-import { playSound } from "@/lib/audio";
-import { useSettingsStore } from "@/lib/stores/settingsStore";
+import { click } from "@/lib/audio";
+import { useSettings } from "@/lib/settings";
 import Panel from "./Panel";
 
 const SPEEDS = [
@@ -12,29 +12,36 @@ const SPEEDS = [
   { label: "Instant", value: 0 },
 ];
 
+const SIZES = [
+  { label: "Small", value: 0.88 },
+  { label: "Normal", value: 1 },
+  { label: "Large", value: 1.2 },
+  { label: "Huge", value: 1.45 },
+];
+const NO_YES = (no: string, yes: string) => [
+  { label: no, value: 0 },
+  { label: yes, value: 1 },
+];
+
 export default function SettingsPanel({ onClose }: { onClose: () => void }) {
-  const settings = useSettingsStore();
+  const settings = useSettings();
+  const set = useSettings.setState;
   return (
     <Panel title="Settings" onClose={onClose}>
-      <Options label="Text speed" options={SPEEDS} value={settings.dialogSpeed} onChange={settings.setDialogSpeed} />
-      <Options
-        label="Turn the page by itself"
-        options={[
-          { label: "Off", value: 0 },
-          { label: "On", value: 1 },
-        ]}
-        value={settings.autoSkip ? 1 : 0}
-        onChange={(value) => settings.setAutoSkip(value === 1)}
-      />
-      <Volume label="Music" value={settings.musicVolume} onChange={settings.setMusicVolume} />
+      <Options label="Text speed" options={SPEEDS} value={settings.textSpeed} onChange={(textSpeed) => set({ textSpeed })} />
+      <Options label="Text size" options={SIZES} value={settings.textSize} onChange={(textSize) => set({ textSize })} />
+      <Options label="Skip" options={NO_YES("Only what I read", "Everything")} value={settings.skipUnread ? 1 : 0} onChange={(value) => set({ skipUnread: value === 1 })} />
+      <Options label="Screen shakes and flashes" options={NO_YES("Off", "On")} value={settings.motion ? 1 : 0} onChange={(value) => set({ motion: value === 1 })} />
+      <Volume label="Music" value={settings.music} onChange={(music) => set({ music })} />
       <Volume
-        label="Sounds and voices"
-        value={settings.soundVolume}
-        onChange={(volume) => {
-          settings.setSoundVolume(volume);
-          playSound("giving_coins");
+        label="Sounds"
+        value={settings.sounds}
+        onChange={(sounds) => {
+          set({ sounds });
+          click();
         }}
       />
+      <Volume label="Voices" value={settings.voices} onChange={(voices) => set({ voices })} />
     </Panel>
   );
 }

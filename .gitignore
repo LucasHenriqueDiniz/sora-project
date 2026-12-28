@@ -1,0 +1,4 @@
+# Drawn by `node sora.ts board`
+/out/
+# Copied by `node sora.ts pack`
+/engine/story/
