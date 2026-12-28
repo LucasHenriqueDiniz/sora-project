@@ -664,8 +664,7 @@
           "shake": true
         },
         {
-          "speaker": "protagonist",
-          "text": "Made it to the bathroom!",
+          "text": "You run back to school and lock the bathroom door just in time.",
           "background": "school",
           "sound": "door_close"
         },
