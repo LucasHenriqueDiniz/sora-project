@@ -1,0 +1,69 @@
+{
+  "backgrounds": {
+    "street": { "label": "Street", "file": "street.webp" },
+    "school": { "label": "School gate", "file": "school.webp" },
+    "cafe": { "label": "Café terrace", "file": "cafe.webp" },
+    "room_day": { "label": "Bedroom, day", "file": "encore-room-day.webp" },
+    "room_night": { "label": "Bedroom, night", "file": "encore-room-night.webp" },
+    "kitchen_A": { "label": "Kitchen", "file": "encore-kitchen-a.webp" },
+    "kitchen_B": { "label": "Dark kitchen", "file": "kitchen-b.webp" },
+    "living_room": { "label": "Living room", "file": "living-room.webp" },
+    "outside": { "label": "House front", "file": "outside.webp" },
+    "train": { "label": "Train", "file": "train.webp" },
+    "temple_day": { "label": "Temple, day", "file": "temple-day.webp" },
+    "temple_evening": { "label": "Temple, evening", "file": "temple-evening.webp" },
+    "temple_night": { "label": "Temple, night", "file": "temple-night.webp" },
+    "festival_A": { "label": "Festival, dusk", "file": "festival-a.webp" },
+    "festival_B": { "label": "Festival, night", "file": "festival-b.webp" },
+    "festival_C": { "label": "Festival, fireworks", "file": "festival-c.webp" },
+    "funeral_blank": { "label": "Memorial", "file": "funeral-blank.webp" },
+    "gao_gao_banana": { "label": "Banana shop", "file": "gao-gao-banana.webp" },
+    "title": { "label": "Sunset sky", "file": "encore-title.webp" }
+  },
+  "characters": {
+    "protagonist": {
+      "name": "Rin",
+      "emotions": { "neutral": "protagonist/neutral.webp", "happy": "protagonist/happy.webp", "sad": "protagonist/sad.webp" }
+    },
+    "friend1": {
+      "name": "Aiko",
+      "emotions": { "neutral": "friend/neutral.webp", "happy": "friend/happy.webp", "sad": "friend/sad.webp", "angry": "friend/angry.webp" }
+    },
+    "friend2": {
+      "name": "Hana",
+      "emotions": { "neutral": "friend2/neutral.webp", "happy": "friend2/happy.webp", "angry": "friend2/angry.webp" }
+    },
+    "cat": {
+      "name": "Cat",
+      "emotions": { "neutral": "cat/neutral.webp", "happy": "cat/happy.webp", "box": "cat/box.webp" }
+    }
+  },
+  "music": {
+    "main_theme": { "label": "Jazzy", "file": "music/jazzy-shop.mp3" },
+    "music_a": { "label": "Poppy", "file": "music/poppy-shop.mp3" },
+    "music_b": { "label": "Quirky", "file": "music/quirky-shop.mp3" }
+  },
+  "sounds": {
+    "school_bell": { "label": "School bell", "file": "effects/school-bell.mp3" },
+    "door_close": { "label": "Door closing", "file": "effects/door-close.mp3" },
+    "coins_falling_on_counter": { "label": "Coins falling", "file": "effects/coins-falling-on-counter.mp3" },
+    "giving_coins": { "label": "Handing coins over", "file": "effects/giving-coins.mp3" },
+    "cash_register_open": { "label": "Cash register opening", "file": "effects/cash-register-opening.mp3" },
+    "cash_register_close": { "label": "Cash register closing", "file": "effects/cash-register-closing.mp3" },
+    "register_scan": { "label": "Scanner beep", "file": "effects/register-scan.mp3" },
+    "store_ambience_A": { "label": "Store ambience 1", "file": "effects/store-ambience-1.mp3" },
+    "store_ambience_B": { "label": "Store ambience 2", "file": "effects/store-ambience-2.mp3" },
+    "fart": { "label": "Stomach", "file": "effects/fart.mp3" },
+    "click": { "label": "Click", "file": "effects/click.mp3" }
+  },
+  "voices": {
+    "aiko_hello": { "label": "Hello", "file": "voices/hello.mp3" },
+    "aiko_what": { "label": "What?", "file": "voices/what.mp3" },
+    "aiko_actually": { "label": "Actually...", "file": "voices/actually.mp3" },
+    "aiko_laugh": { "label": "Laughter", "file": "voices/laughter.mp3" },
+    "aiko_thank_you": { "label": "Thank you", "file": "voices/thank-you.mp3" },
+    "aiko_kinda_of_thing_you_into": { "label": "The kinda thing you're into", "file": "voices/kinda-thing-youre-into.mp3" },
+    "aiko_dont_wanna_talk_right_now": { "label": "Don't wanna talk", "file": "voices/dont-wanna-talk.mp3" },
+    "aiko_i_love_you": { "label": "I love you", "file": "voices/i-love-you.mp3" }
+  }
+}
