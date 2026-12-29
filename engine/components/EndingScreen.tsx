@@ -1,19 +1,25 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { fill } from "@core/run.ts";
+import type { Progress } from "@core/types.ts";
 import { colors, fonts } from "@/constants/theme";
 import { playMusic } from "@/lib/audio";
 import { usePlayer } from "@/lib/player";
-import type { Progress } from "@core/types.ts";
+import { useWords } from "@/lib/words";
+import Album from "./Album";
 import Backdrop from "./Backdrop";
 import Button from "./Button";
-import Friends from "./Friends";
+import Values from "./Values";
+import Words from "./Words";
 
 export default function EndingScreen({ progress }: { progress: Progress }) {
   const { bundle, endings, begin, toTitle } = usePlayer();
   const total = new Set(Object.values(bundle.story.scenes).flatMap((scene) => (scene.ending ? [scene.ending.title] : []))).size;
   const insets = useSafeAreaInsets();
+  const words = useWords();
   const show = useRef(new Animated.Value(0)).current;
+  const [album, setAlbum] = useState(false);
 
   useEffect(() => {
     playMusic(undefined);
@@ -22,26 +28,28 @@ export default function EndingScreen({ progress }: { progress: Progress }) {
 
   return (
     <View style={styles.screen}>
-      <Backdrop name={progress.stage.place} />
+      <Backdrop stage={progress.stage} />
       <Animated.View style={[styles.veil, { opacity: show }]}>
         <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 32 }]}>
-          <Text style={styles.kicker}>Ending</Text>
+          <Text style={styles.kicker}>{words.ending}</Text>
           <Text style={styles.title}>{progress.ended?.title}</Text>
-          {!!progress.ended?.text && <Text style={styles.text}>{progress.ended.text}</Text>}
+          {!!progress.ended?.text && (
+            <Text style={styles.text}>
+              <Words text={fill(progress.ended.text, progress.values)} />
+            </Text>
+          )}
           <View style={styles.column}>
-            <Friends progress={progress} />
-            {total > 1 && (
-              <Text style={styles.count}>
-                {endings.length} of {total} endings found
-              </Text>
-            )}
+            <Values progress={progress} />
+            {total > 1 && <Text style={styles.count}>{words.endingsCount(endings.length, total)}</Text>}
             <View style={styles.actions}>
-              <Button main label="Play again" icon="refresh" onPress={() => begin()} />
-              <Button label="Back to the title" icon="exit-outline" onPress={toTitle} />
+              <Button main label={words.playAgain} icon="refresh" onPress={() => begin()} />
+              <Button label={words.album} icon="images-outline" onPress={() => setAlbum(true)} />
+              <Button label={words.toTitle} icon="exit-outline" onPress={toTitle} />
             </View>
           </View>
         </ScrollView>
       </Animated.View>
+      {album && <Album onClose={() => setAlbum(false)} />}
     </View>
   );
 }

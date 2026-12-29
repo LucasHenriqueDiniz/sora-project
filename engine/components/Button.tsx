@@ -24,7 +24,7 @@ export default function Button({ label, onPress, icon, main }: Props) {
       }}
       style={(state) => {
         const hovered = (state as { hovered?: boolean }).hovered;
-        return [styles.button, main && styles.main, (state.pressed || hovered) && (main ? styles.mainActive : styles.active)];
+        return [styles.button, !icon && styles.plain, main && styles.main, (state.pressed || hovered) && (main ? styles.mainActive : styles.active)];
       }}
     >
       {icon && (
@@ -49,6 +49,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
+  plain: { justifyContent: "center" },
   active: { backgroundColor: colors.dusk },
   main: { backgroundColor: colors.coral, borderColor: colors.coral },
   mainActive: { backgroundColor: "#ffb394" },

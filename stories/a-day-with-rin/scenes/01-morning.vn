@@ -2,7 +2,7 @@
 @chapter Chapter 1: Morning Journey
 @place street
 @music jazzy
-@show rin fade
+@show rin
 
 It's a beautiful morning as you head to school...
 rin happy: I hope today will be a good day.
@@ -44,7 +44,7 @@ You leave the money where you found it, feeling good about your decision.
 
 == cat_in_a_box "A cat in a box"
 @place street
-@show cat box fade
+@show cat box
 
 As you continue walking, you hear a soft meow...
 @shake
@@ -74,8 +74,8 @@ cat: Meow! (Thank you!)
 == school_entrance "School gate"
 @place school
 @sound school-bell
-@show aiko fade
-@show hana fade
+@show aiko
+@show hana
 
 You arrive at school and see your friends at the entrance.
 @voice hello

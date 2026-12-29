@@ -1,48 +1,69 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "@/constants/theme";
 import { click } from "@/lib/audio";
+import { usePlayer } from "@/lib/player";
 import { useSettings } from "@/lib/settings";
+import { useWords } from "@/lib/words";
 import Panel from "./Panel";
 
-const SPEEDS = [
-  { label: "Slow", value: 60 },
-  { label: "Normal", value: 30 },
-  { label: "Fast", value: 12 },
-  { label: "Instant", value: 0 },
-];
-
-const SIZES = [
-  { label: "Small", value: 0.88 },
-  { label: "Normal", value: 1 },
-  { label: "Large", value: 1.2 },
-  { label: "Huge", value: 1.45 },
-];
-const NO_YES = (no: string, yes: string) => [
-  { label: no, value: 0 },
-  { label: yes, value: 1 },
-];
+const SPEEDS = [60, 30, 12, 0];
+const SIZES = [0.88, 1, 1.2, 1.45];
+const NO_YES = [0, 1];
+const options = (labels: string[], values: number[]) => labels.map((label, index) => ({ label, value: values[index] }));
 
 export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   const settings = useSettings();
   const set = useSettings.setState;
+  const words = useWords();
+  const { scenes } = usePlayer((state) => state.bundle.story);
   return (
-    <Panel title="Settings" onClose={onClose}>
-      <Options label="Text speed" options={SPEEDS} value={settings.textSpeed} onChange={(textSpeed) => set({ textSpeed })} />
-      <Options label="Text size" options={SIZES} value={settings.textSize} onChange={(textSize) => set({ textSize })} />
-      <Options label="Skip" options={NO_YES("Only what I read", "Everything")} value={settings.skipUnread ? 1 : 0} onChange={(value) => set({ skipUnread: value === 1 })} />
-      <Options label="Screen shakes and flashes" options={NO_YES("Off", "On")} value={settings.motion ? 1 : 0} onChange={(value) => set({ motion: value === 1 })} />
-      <Volume label="Music" value={settings.music} onChange={(music) => set({ music })} />
+    <Panel title={words.settings} onClose={onClose}>
+      <Options label={words.textSpeed} options={options(words.speeds, SPEEDS)} value={settings.textSpeed} onChange={(textSpeed) => set({ textSpeed })} />
+      <Options label={words.textSize} options={options(words.sizes, SIZES)} value={settings.textSize} onChange={(textSize) => set({ textSize })} />
+      <Options label={words.skipWhat} options={options(words.skips, NO_YES)} value={settings.skipUnread ? 1 : 0} onChange={(value) => set({ skipUnread: value === 1 })} />
+      {Object.values(scenes).some((scene) => scene.late) && <Options label={words.hurry} options={options(words.hurries, NO_YES)} value={settings.hurry ? 1 : 0} onChange={(value) => set({ hurry: value === 1 })} />}
+      <Options label={words.motion} options={options(words.offOn, NO_YES)} value={settings.motion ? 1 : 0} onChange={(value) => set({ motion: value === 1 })} />
+      <Volume label={words.music} value={settings.music} onChange={(music) => set({ music, muted: false })} />
       <Volume
-        label="Sounds"
+        label={words.sounds}
         value={settings.sounds}
         onChange={(sounds) => {
-          set({ sounds });
+          set({ sounds, muted: false });
           click();
         }}
       />
-      <Volume label="Voices" value={settings.voices} onChange={(voices) => set({ voices })} />
+      <Volume label={words.voices} value={settings.voices} onChange={(voices) => set({ voices, muted: false })} />
+      {Platform.OS === "web" && window.matchMedia("(hover: hover)").matches && <Keys />}
     </Panel>
+  );
+}
+
+/** What the keys do, for whoever has them. */
+function Keys() {
+  const words = useWords();
+  const keys = [
+    [words.space, words.nextLine],
+    ["←", words.back],
+    ["A", words.auto],
+    ["S", words.skip],
+    ["H", words.hide],
+    ["L", words.log],
+    ["M", words.soundOff],
+    ["Esc", words.menu],
+  ];
+  return (
+    <View style={styles.group}>
+      <Text style={styles.label}>{words.keys}</Text>
+      <View style={styles.keys}>
+        {keys.map(([key, does]) => (
+          <View key={key} style={styles.does}>
+            <Text style={styles.key}>{key}</Text>
+            <Text style={styles.what}>{does}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -80,18 +101,19 @@ function Options({ label, options, value, onChange }: OptionsProps) {
 }
 
 function Volume({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+  const words = useWords();
   return (
     <View style={styles.group}>
       <Text style={styles.label}>
         {label}
-        {value === 0 && <Text style={styles.off}> off</Text>}
+        {value === 0 && <Text style={styles.off}> {words.off}</Text>}
       </Text>
       <View style={styles.row}>
         {[0, 1, 2, 3, 4, 5].map((step) => (
           <Pressable
             key={step}
             accessibilityRole="button"
-            accessibilityLabel={`${label} ${step} of 5`}
+            accessibilityLabel={`${label} ${step}/5`}
             onPress={() => onChange(step)}
             style={styles.pip}
           >
@@ -120,4 +142,8 @@ const styles = StyleSheet.create({
   bar: { width: "100%", borderRadius: 6, backgroundColor: colors.dusk },
   barOn: { backgroundColor: colors.sky },
   mute: { fontFamily: fonts.strong, fontSize: 16, color: colors.haze },
+  keys: { flexDirection: "row", flexWrap: "wrap", rowGap: 8 },
+  does: { width: "50%", flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 8 },
+  key: { minWidth: 30, paddingHorizontal: 7, borderRadius: 8, overflow: "hidden", fontFamily: fonts.strong, fontSize: 13, lineHeight: 26, color: colors.cream, textAlign: "center", backgroundColor: colors.dusk },
+  what: { flex: 1, fontFamily: fonts.text, fontSize: 14, lineHeight: 18, color: colors.haze },
 });

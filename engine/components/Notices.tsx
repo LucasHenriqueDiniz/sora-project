@@ -1,17 +1,12 @@
 import React, { useEffect, useRef } from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
+import { Animated, StyleSheet, Text } from "react-native";
 import { colors, fonts } from "@/constants/theme";
 import { usePlayer } from "@/lib/player";
 
-export default function Notices({ top }: { top: number }) {
+/** Short messages that come and go by themselves. */
+export default function Notices() {
   const notices = usePlayer((state) => state.notices);
-  return (
-    <View style={[styles.list, { top }]} pointerEvents="none">
-      {notices.map((notice) => (
-        <Notice key={notice.id} id={notice.id} text={notice.text} />
-      ))}
-    </View>
-  );
+  return notices.map((notice) => <Notice key={notice.id} id={notice.id} text={notice.text} />);
 }
 
 function Notice({ id, text }: { id: number; text: string }) {
@@ -36,7 +31,6 @@ function Notice({ id, text }: { id: number; text: string }) {
 }
 
 const styles = StyleSheet.create({
-  list: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: 8, zIndex: 5 },
   notice: { backgroundColor: colors.sky, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 9 },
-  text: { fontFamily: fonts.strong, fontSize: 15, color: colors.ink },
+  text: { fontFamily: fonts.strong, fontSize: 15, color: colors.ink, textAlign: "center" },
 });

@@ -97,5 +97,7 @@ export const disk: Disk = desktop
     };
 
 export const storiesFolder = () => command<string>("stories_folder");
-export const openSample = (inside: string) => command<string>("copy_sample", { folder: inside });
+/** The stories that come with the desktop app. */
+export const SAMPLES = { tour: "See what it can do", "a-day-with-rin": "Read a short story" } as const;
+export const openSample = (name: keyof typeof SAMPLES, inside: string) => command<string>("copy_sample", { folder: inside, name });
 export const pickFolder = (title: string, startIn?: string) => openDialog({ directory: true, title, defaultPath: startIn }) as Promise<string | null>;

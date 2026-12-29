@@ -16,7 +16,14 @@ export function listFiles(folder: string): string[] {
 }
 
 export function readTexts(folder: string, files = listFiles(folder)): Record<string, string> {
-  return Object.fromEntries(files.filter(isText).map((file) => [file, fs.readFileSync(path.join(folder, file), "utf8")]));
+  return Object.fromEntries(files.filter(isText).map((file) => [file, readText(path.join(folder, file))]));
+}
+
+/** Text as people and programs save it on Windows too, where `>` writes UTF-16. */
+function readText(file: string): string {
+  const bytes = fs.readFileSync(file);
+  const kind = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
+  return new TextDecoder(kind).decode(bytes);
 }
 
 export function loadProject(folder: string): Project & { texts: Record<string, string> } {

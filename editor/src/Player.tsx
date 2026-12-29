@@ -1,5 +1,6 @@
 import { Monitor, PencilLine, Smartphone, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { FOLDERS } from "@core/project.ts";
 import { humanize } from "@core/script.ts";
 import type { Progress } from "@core/types.ts";
 import { addressOf, listen } from "./art";
@@ -19,13 +20,13 @@ export default function Player() {
   const [progress, setProgress] = useState<Progress | null>(null);
 
   const bundle = useMemo(() => {
-    const paths = [library.places, library.music, library.sounds, library.voices, ...Object.values(library.people)].flatMap((group) => Object.values(group));
+    const paths = Object.keys(files).filter((file) => Object.hasOwn(FOLDERS, file.split("/")[0]));
     return JSON.stringify({ story, library, files: Object.fromEntries(paths.map((path) => [path, new URL(addressOf(path)!, location.href).href])) });
     // The addresses change with the files.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [story, library, files]);
-  // The engine notices when this changes, and stays on the same line.
-  useMemo(() => localStorage.setItem("sora:preview", bundle), [bundle]);
+  // The engine notices when this changes, and stays on the same line. Another tab has another story.
+  useMemo(() => sessionStorage.setItem("sora:preview", bundle), [bundle]);
 
   useEffect(() => {
     listen();

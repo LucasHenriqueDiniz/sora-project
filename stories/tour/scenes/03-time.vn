@@ -1,0 +1,48 @@
+== years_ago
+@timeline Ten years ago
+// From here on the scenes are in another timeline, until it ends. The calendar goes back with it.
+@set day -3652
+@place station at memory
+@show kai sad
+
+kai: Mom said she would be back before the clock got to nine.
+@show sora at right slide
+sora: Then I'll wait with you. I'm Sora.
+@flash
+
+-> last_train
+
+== last_train "The last train"
+@timeline end
+@chapter Stop 3: Endings
+@set day +3652
+// A video plays by itself, and the story waits for its end. This one still has to be made, so its words stand in for it.
+@play last_train
+@place station at night with rain
+@show kai at right
+@show sora at left
+
+kai shy: That's how we met.
+sora: And that's how the past works. It is only another timeline.
+@set tours +1
+sora love: You have been here {tours} times. I remember, because that value stays after the end. [if tours > 1]
+sora: Now, who gets on the train?
+
+* All of us -> together [if kai_likes >= 5]
+* Just me -> alone
+
+== together
+@place park at morning with petals
+@show kai happy
+@show sora happy
+
+kai: Let's do this again, {player_name}.
+
+@ending "Three tickets" The friend you made at the river opened this ending.
+
+== alone
+@place station at night with rain
+
+The train is quiet. There was one more way for this to end.
+
+@ending "One ticket" Catch at least two fish with Kai and see what changes.

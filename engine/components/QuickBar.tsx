@@ -1,23 +1,27 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import React from "react";
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, fonts, WIDE } from "@/constants/theme";
+import { letGo } from "@/lib/keys";
 import { usePlayer } from "@/lib/player";
+import { useScreen } from "@/lib/screen";
+import { useWords } from "@/lib/words";
 
 export type Sheet = "log" | "save" | "phone";
 
 /** What a reader reaches for all the time, under the dialogue. */
 export default function QuickBar({ open, hide }: { open: (sheet: Sheet) => void; hide: () => void }) {
-  const wide = useWindowDimensions().width >= WIDE;
+  const wide = useScreen().width >= WIDE;
   const { past, playing, preview, back, play } = usePlayer();
+  const words = useWords();
   return (
     <View style={[styles.bar, !wide && styles.narrow]}>
-      <Item icon="arrow-undo" label="Back" onPress={back} off={!past.length} />
-      <Item icon="list" label="Log" onPress={() => open("log")} />
-      <Item icon="play" label="Auto" on={playing === "auto"} onPress={() => play(playing === "auto" ? "by-hand" : "auto")} />
-      <Item icon="play-forward" label="Skip" on={playing === "skip"} onPress={() => play(playing === "skip" ? "by-hand" : "skip")} />
-      {!preview && <Item icon="bookmark" label="Save" onPress={() => open("save")} />}
-      <Item icon="eye-off" label="Hide" onPress={hide} />
+      <Item icon="arrow-undo" label={words.back} onPress={back} off={!past.length} />
+      <Item icon="list" label={words.log} onPress={() => open("log")} />
+      <Item icon="play" label={words.auto} on={playing === "auto"} onPress={() => play(playing === "auto" ? "by-hand" : "auto")} />
+      <Item icon="play-forward" label={words.skip} on={playing === "skip"} onPress={() => play(playing === "skip" ? "by-hand" : "skip")} />
+      {!preview && <Item icon="bookmark" label={words.save} onPress={() => open("save")} />}
+      <Item icon="eye-off" label={words.hide} onPress={hide} />
     </View>
   );
 }
@@ -31,7 +35,7 @@ interface ItemProps {
 }
 
 function Item({ icon, label, onPress, on, off }: ItemProps) {
-  const wide = useWindowDimensions().width >= WIDE;
+  const wide = useScreen().width >= WIDE;
   const color = on ? colors.ink : colors.cream;
   return (
     <Pressable
@@ -40,15 +44,16 @@ function Item({ icon, label, onPress, on, off }: ItemProps) {
       accessibilityState={{ selected: on, disabled: off }}
       disabled={off}
       onPress={() => {
-        // Otherwise the next space bar would press this button again instead of turning the page.
-        if (Platform.OS === "web") (document.activeElement as HTMLElement | null)?.blur();
+        letGo();
         onPress();
       }}
       hitSlop={{ top: 6, bottom: 6 }}
       style={(state) => [styles.item, !wide && styles.stacked, (state as { hovered?: boolean }).hovered && styles.hovered, on && styles.on, off && styles.off]}
     >
       <Ionicons name={icon} size={15} color={color} />
-      <Text style={[styles.label, { color }]}>{label}</Text>
+      <Text style={[styles.label, { color }]} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }

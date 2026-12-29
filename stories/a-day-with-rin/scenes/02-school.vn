@@ -15,7 +15,7 @@ cat: Meow! (Good morning!)
 
 == normal_morning "Ordinary morning"
 @place room-day
-@show rin fade
+@show rin
 
 Another ordinary morning...
 rin: Time to get ready for school.
@@ -36,8 +36,8 @@ Time to prepare lunch. What should you have?
 == go_to_school "Back at school"
 @place school
 @sound school-bell
-@show aiko fade
-@show hana fade
+@show aiko
+@show hana
 
 You arrive at school and see your friends...
 
@@ -77,8 +77,8 @@ Time passes... It's lunch time!
 
 == lunch_with_friends "Lunch together"
 @place cafe
-@show aiko happy fade
-@show hana happy fade
+@show aiko happy
+@show hana happy
 
 @voice hello
 aiko: Let's have lunch together!
@@ -92,7 +92,7 @@ aiko: Those eggs smell delicious! [if had_eggs]
 
 == lunch_alone
 @place cafe
-@show rin sad fade
+@show rin sad
 
 rin: Guess I'll eat alone... again.
 
@@ -123,7 +123,7 @@ rin: No, I... I need to find a bathroom!
 @sound door-close
 You run back to school and lock the bathroom door just in time.
 @sound stomach
-\*Embarrassing sounds*
+*Embarrassing sounds*
 rin neutral: That was close...
 @place cafe
 aiko: You're okay, right?
@@ -176,8 +176,8 @@ hana: Yeah, we could go to the library!
 
 == study_session
 @place living-room
-@show aiko happy fade
-@show hana happy fade
+@show aiko happy
+@show hana happy
 
 You spend a productive afternoon studying with your friends...
 @voice thank-you
@@ -188,7 +188,7 @@ hana: We should do this more often!
 
 == go_home "Home early"
 @place street
-@show rin fade
+@show rin
 
 You decide to head home early...
 rin sad: Maybe I should have stayed... but I'm so tired...

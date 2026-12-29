@@ -1,0 +1,59 @@
+== town "Town map"
+@chapter Stop 2: Around town
+@place town_map
+
+A map is a picture of a place with points on it. Pick one.
+
+* Shop at 22,58 -> shop
+// Whoever is somewhere shows up on the point.
+* River at 50,38 with kai -> river
+* Station at 80,62 -> station
+
+== shop
+@place shop
+// The conditions at the end of a line decide who sees it.
+
+You have {coins} coins. The umbrella by the door costs 2.
+You already have the umbrella. There is not much else to see here. [if umbrella]
+
+* Buy the umbrella -> town [if coins >= 2 and not umbrella]
+    @set coins -2
+    @set umbrella = true
+    @notice You got an umbrella
+* Go back -> town
+
+== river
+@place river at sunset
+// Kai is not here yet. The feeling next to a name is all it takes to bring someone in.
+
+kai happy: You came! Hold this rod. Stop the light inside the mark.
+// A game gives a value back, and the story goes on. This one comes with the engine.
+@play timing fish level=2 rounds=3
+@set energy -1
+kai excited: {fish} fish! [if fish >= 2]
+@set kai_likes +6 [if fish >= 2]
+kai laughing: Well... the river was nice, wasn't it? [if fish < 2]
+
+-> town
+
+== station
+@place station at night with rain
+@set asked_kai = true
+
+The last train leaves soon. Your phone buzzes.
+@chat kai
+kai: are you at the station?
+kai: i left something there years ago
+
+* What was it? -> years_ago
+* It's raining a lot -> umbrella_talk
+
+== umbrella_talk "It is raining"
+@place station at night with rain
+@chat kai
+
+kai: then you got the umbrella, right? [if umbrella]
+kai: you should have bought the umbrella haha [if not umbrella]
+kai: go look at the clock
+
+-> years_ago

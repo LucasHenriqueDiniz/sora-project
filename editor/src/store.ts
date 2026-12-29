@@ -1,10 +1,14 @@
 import { create } from "zustand";
 import { check, exits } from "@core/check.ts";
+import { setExit } from "@core/direct.ts";
+import { exitsOf } from "@core/flow.ts";
+import { follow, merge, relayout } from "@core/merge.ts";
 import { blankStory, readProject, stepAt, writeProject, type Project } from "@core/project.ts";
+import { humanize, parseScript, slug, writeScript } from "@core/script.ts";
 import type { Problem, Scene, Story } from "@core/types.ts";
 import { disk, forget, remember } from "./disk";
 
-export type View = "map" | "board" | "script" | "art" | "story";
+export type View = "flow" | "stage" | "art" | "script" | "story";
 
 const HISTORY = 200;
 type Texts = Record<string, string>;
@@ -19,7 +23,10 @@ interface Studio {
   past: Texts[];
   future: Texts[];
   view: View;
+  /** The cards of the flow have every line, and not only pictures. */
+  words: boolean;
   scene: string;
+  /** One past the last step is the end of the scene, where it says what comes next. */
   step: number;
   /** The script on screen, and the line to show when something asks for one. */
   file: string;
@@ -31,20 +38,24 @@ interface Studio {
   open: (path: string) => Promise<void>;
   create: (title: string, author: string, inside?: string) => Promise<void>;
   close: () => Promise<void>;
-  /** Changes a copy of the story, and rewrites only the scripts it touched. */
-  edit: (change: (story: Story) => void, key?: string) => void;
+  /** Writes at once what still waits. Says if there was anything. */
+  save: () => boolean;
+  /** Changes a copy of the story, and rewrites only the scripts it touched. Says if it could. */
+  edit: (change: (story: Story) => void, key?: string) => boolean;
   /** Types into a script. Edits with the same key in a row are undone together. */
   type: (file: string, text: string, key?: string) => void;
   undo: () => void;
   redo: () => void;
   select: (scene: string, step?: number) => void;
   setView: (view: View) => void;
+  setWords: (words: boolean) => void;
   goTo: (file: string, line: number) => void;
   /** The cursor is on this line of the script on screen. */
   cursor: (line: number) => void;
   play: (from?: { scene: string; step: number }) => Promise<void>;
   stop: () => void;
-  addScene: (from?: { scene: string; choice?: number }) => void;
+  /** A new scene, at the end of the story or right after another one. `exit` is a key from `exitsOf`, and `called` a name some line already uses. */
+  addScene: (from?: { scene: string; exit?: string; called?: string }) => void;
   removeScene: (id: string) => void;
   renameScene: (id: string, to: string) => void;
   bring: (file: string, content: Uint8Array) => Promise<void>;
@@ -57,10 +68,13 @@ const empty = readProject(writeProject(blankStory("")), []);
 let lastKey: string | undefined;
 let lastEdit = 0;
 
+/** The texts in the folder, as they were the last time anyone looked. The ones on screen are these and what waits. */
+let saved: Texts = {};
 /** Files waiting to be written, a moment after the last change. */
 const waiting = new Map<string, string>();
 let timer: ReturnType<typeof setTimeout> | undefined;
-let writing: Promise<void> = Promise.resolve();
+let refused = false;
+let turn: Promise<void> = Promise.resolve();
 
 export const useStudio = create<Studio>((set, get) => {
   /** Reads the story again from its texts, keeping the selection where it still makes sense. */
@@ -68,25 +82,74 @@ export const useStudio = create<Studio>((set, get) => {
     const project = readProject(texts, Object.keys(files));
     const { scene, step } = get();
     const still = project.story.scenes[scene] ? scene : project.story.start;
-    return { texts, files, project, problems: check(project), scene: still, step: Math.min(step, Math.max(0, (project.story.scenes[still]?.steps.length ?? 1) - 1)) };
+    return { texts, files, project, problems: check(project), scene: still, step: Math.min(step, project.story.scenes[still]?.steps.length ?? 0) };
   };
 
-  const flush = () => {
+  /** One thing at a time with the folder, in the order they were asked for. */
+  const inTurn = (work: (path: string) => Promise<void>): Promise<void> => {
+    const done = turn.then(async () => {
+      const { path } = get();
+      if (path !== null) await work(path);
+    });
+    turn = done.catch(() => {});
+    return done;
+  };
+
+  /** Takes in what another program, or an AI, wrote in the folder. What still waits here stays too. */
+  const meet = async (path: string) => {
+    if (JSON.stringify(await disk.stamps(path)) === JSON.stringify(get().files)) return;
+    const folder = await disk.read(path);
+    const { texts, past, project, scene, step } = get();
+    const next = { ...folder.texts };
+    let clash = false;
+    for (const [file, mine] of waiting) {
+      const theirs = folder.texts[file];
+      const both = theirs === undefined || theirs === saved[file] ? { text: mine, clash: false } : merge(file, saved[file] ?? "", mine, theirs);
+      clash ||= both.clash;
+      next[file] = both.text;
+      if (both.text === theirs) waiting.delete(file);
+      else waiting.set(file, both.text);
+    }
+    saved = folder.texts;
+    const same = [...new Set([...Object.keys(texts), ...Object.keys(next)])].every((file) => (texts[file] ?? "") === (next[file] ?? ""));
+    if (same && !clash) return set(read(texts, folder.files));
+
+    const now = read(next, folder.files);
+    // Someone may be typing in a line that now has others above it.
+    const [before, after] = [project, now.project].map(({ story }) => story.scenes[scene]?.steps.map((one) => JSON.stringify(one)));
+    lastKey = undefined;
+    set({
+      ...now,
+      ...(before && after && { step: follow(before, after, step) }),
+      past: [...past, texts, ...(clash ? [{ ...texts, ...folder.texts }] : [])].slice(-HISTORY),
+      future: [],
+      message: clash ? "Someone else changed the same lines. Yours stayed, and Undo shows theirs" : "Updated from the files on disk",
+    });
+  };
+
+  const write = async (path: string) => {
+    for (const [file, text] of [...waiting]) {
+      await disk.write(path, file, text);
+      saved = { ...saved, [file]: text };
+      if (waiting.get(file) === text) waiting.delete(file);
+    }
+    if (refused) set({ error: null });
+    refused = false;
+  };
+
+  const flush = async () => {
     clearTimeout(timer);
     timer = undefined;
-    const { path } = get();
-    writing = writing.then(async () => {
-      for (const [file, text] of [...waiting]) {
-        try {
-          await disk.write(path!, file, text);
-          if (waiting.get(file) === text) waiting.delete(file);
-        } catch (error) {
-          get().fail(error);
-          return;
-        }
-      }
-    });
-    return writing;
+    try {
+      await inTurn(async (path) => {
+        if (!waiting.size) return;
+        await meet(path);
+        await write(path);
+      });
+    } catch (error) {
+      refused = true;
+      get().fail(error);
+    }
   };
 
   const change = (texts: Texts, key?: string) => {
@@ -117,20 +180,15 @@ export const useStudio = create<Studio>((set, get) => {
     keep(texts, to);
   };
 
-  /** Notices what another program, or an AI, wrote in the folder. */
-  const watch = async () => {
-    const { path, files } = get();
-    if (!path || waiting.size) return;
-    const now = await disk.stamps(path);
-    if (get().path !== path || waiting.size || JSON.stringify(now) === JSON.stringify(files)) return;
-    const folder = await disk.read(path);
-    if (get().path !== path || waiting.size) return;
-    const { texts, past } = get();
-    const same = [...new Set([...Object.keys(texts), ...Object.keys(folder.texts)])].every((file) => (texts[file] ?? "") === (folder.texts[file] ?? ""));
-    lastKey = undefined;
-    set({ ...read(same ? texts : folder.texts, folder.files), ...(!same && { past: [...past, texts].slice(-HISTORY), future: [], message: "Updated from the files on disk" }) });
-  };
-  setInterval(() => void watch().catch(() => {}), 1000);
+  /** Someone else may be writing in the same folder. What the disk refused before gets another try. */
+  const watch = () =>
+    void inTurn(async (path) => {
+      await meet(path);
+      if (refused) await write(path);
+    })
+      .catch(() => {})
+      .then(() => setTimeout(watch, 1000));
+  watch();
 
   return {
     path: null,
@@ -140,7 +198,8 @@ export const useStudio = create<Studio>((set, get) => {
     problems: [],
     past: [],
     future: [],
-    view: "map",
+    view: "flow",
+    words: false,
     scene: "",
     step: 0,
     file: "story.json",
@@ -152,6 +211,7 @@ export const useStudio = create<Studio>((set, get) => {
     open: async (path) => {
       const { texts, files } = await disk.read(path);
       const opened = read(texts, files);
+      saved = texts;
       const broken = opened.problems.find((problem) => problem.level === "error" && opened.project.problems.includes(problem));
       lastKey = undefined;
       remember({ path, title: opened.project.story.title });
@@ -161,7 +221,7 @@ export const useStudio = create<Studio>((set, get) => {
         path,
         past: [],
         future: [],
-        view: broken ? "script" : "map",
+        view: broken ? "script" : "flow",
         scene: start,
         step: 0,
         file: broken?.file ?? Object.keys(texts).find((file) => file.endsWith(".vn")) ?? "story.json",
@@ -174,10 +234,17 @@ export const useStudio = create<Studio>((set, get) => {
     create: async (title, author, inside) => {
       const story = blankStory(title, author);
       await get().open(await disk.create(slug(title, "-") || "story", writeProject(story), inside));
+      // There is nothing to look at from afar yet. It starts by writing.
+      set({ view: "stage" });
     },
     close: async () => {
       await flush();
       if (!waiting.size) set({ path: null, playing: null, error: null, message: null });
+    },
+    save: () => {
+      const some = waiting.size > 0;
+      if (some) void flush();
+      return some;
     },
 
     edit: (edit, key) => {
@@ -191,11 +258,13 @@ export const useStudio = create<Studio>((set, get) => {
         // Writing over a script that could not be read whole would lose what was not understood.
         if (project.problems.some((problem) => problem.level === "error" && problem.file === file)) {
           get().fail(new Error(`${file} has an error, so it can only be changed as text. Fix it in Script first.`));
-          return;
+          return false;
         }
-        next[file] = after[file] ?? "";
+        const tidy = (text: string) => writeScript(parseScript(text, file).scenes);
+        next[file] = after[file] && file.endsWith(".vn") ? relayout(texts[file] ?? "", before[file] ?? "", after[file], tidy) : after[file] ?? "";
       }
       change(next, key);
+      return true;
     },
     type: (file, text, key) => change({ ...get().texts, [file]: text }, key ?? `type:${file}`),
     undo: () => travel("past"),
@@ -210,6 +279,7 @@ export const useStudio = create<Studio>((set, get) => {
       const mark = project.marks[scene];
       set({ view, jump: view === "script" && mark ? { line: mark.steps[step] ?? mark.scene } : null });
     },
+    setWords: (words) => set({ words }),
     goTo: (file, line) => {
       const at = stepAt(get().project, file, line);
       set({ view: "script", file, jump: { line }, ...(at && file.endsWith(".vn") && at) });
@@ -228,17 +298,22 @@ export const useStudio = create<Studio>((set, get) => {
     addScene: (from) => {
       const { project, edit } = get();
       const { story } = project;
-      const choice = from?.choice;
-      const id = freeName("new_scene", Object.keys(story.scenes));
+      const { exit, called } = from ?? {};
       const parent = from && story.scenes[from.scene];
+      // What the player picks to get there says what it is about.
+      const picked = /^choice-(\d+)$/.exec(exit ?? "");
+      const name = called ? humanize(called) : (picked && parent?.choices?.[Number(picked[1])]?.text.replaceAll('"', "'").trim()) || "New scene";
+      const id = called && !story.scenes[called] ? called : freeName(slug(name).split("_").slice(0, 5).join("_") || "new_scene", Object.keys(story.scenes));
       const last = Object.values(story.scenes).at(-1);
       // It goes in between, so what came after still does.
-      const onward = choice === undefined ? parent?.go?.find((go) => !go.if)?.to : parent?.choices?.[choice]?.to;
+      const before = parent && (exit ? exitsOf(parent).find((one) => one.key === exit) : { to: parent.go?.find((go) => !go.if)?.to });
+      const onward = before?.to && story.scenes[before.to] ? before.to : undefined;
       const scene: Scene = {
-        name: "New scene",
+        name,
         file: parent?.file ?? last?.file ?? "01-start",
+        ...(parent?.timeline && { timeline: parent.timeline }),
         // It opens where the one before it was, which is right more often than not.
-        steps: [...(parent?.steps.filter((step) => step.do === "place").slice(-1) ?? []), { do: "say", text: "..." }],
+        steps: [...(parent?.steps.filter((step) => step.do === "place").slice(-1) ?? []), { do: "say", text: "" }],
         ...(onward && { go: [{ to: onward }] }),
       };
       edit((draft) => {
@@ -246,7 +321,7 @@ export const useStudio = create<Studio>((set, get) => {
         const after = from ? entries.findIndex(([one]) => one === from.scene) + 1 : entries.length;
         entries.splice(after, 0, [id, scene]);
         draft.scenes = Object.fromEntries(entries);
-        if (from) connect(draft.scenes[from.scene], id, from.choice);
+        if (from) setExit(draft.scenes[from.scene], id, exit);
       });
       get().select(id, scene.steps.length - 1);
     },
@@ -258,6 +333,7 @@ export const useStudio = create<Studio>((set, get) => {
         delete draft.scenes[id];
         for (const other of Object.values(draft.scenes)) {
           if (other.go) other.go = other.go.filter((go) => go.to !== id);
+          if (other.late?.to === id) delete other.late;
           // A choice keeps its text and shows up as a problem until it gets a new scene.
           other.choices?.forEach((choice) => {
             if (choice.to === id) choice.to = "";
@@ -267,6 +343,7 @@ export const useStudio = create<Studio>((set, get) => {
         }
       });
       if (scene === id) get().select(before ?? get().project.story.start);
+      get().say(`${project.story.scenes[id].name} is gone. Undo brings it back`);
     },
     renameScene: (id, to) => {
       const { project, edit, step } = get();
@@ -275,20 +352,17 @@ export const useStudio = create<Studio>((set, get) => {
         draft.scenes = Object.fromEntries(Object.entries(draft.scenes).map(([one, scene]) => [one === id ? to : one, scene]));
         if (draft.start === id) draft.start = to;
         for (const scene of Object.values(draft.scenes)) {
-          scene.go?.forEach((go) => go.to === id && (go.to = to));
-          scene.choices?.forEach((choice) => choice.to === id && (choice.to = to));
+          for (const way of [...(scene.go ?? []), ...(scene.choices ?? []), ...(scene.late ? [scene.late] : [])]) if (way.to === id) way.to = to;
           [...scene.steps, ...(scene.choices ?? []).flatMap((choice) => choice.steps)].forEach((step) => step.do === "later" && step.scene === id && (step.scene = to));
         }
       });
       get().select(to, step);
     },
-    bring: async (file, content) => {
-      const { path } = get();
-      if (!path) return;
-      await disk.write(path, file, content);
-      const { files } = await disk.read(path);
-      set(read(get().texts, files));
-    },
+    bring: (file, content) =>
+      inTurn(async (path) => {
+        await disk.write(path, file, content);
+        await meet(path);
+      }),
     say: (message) => set({ message, error: null }),
     fail: (error) => set({ error: error instanceof Error ? error.message : String(error) }),
     clear: () => set({ error: null, message: null }),
@@ -305,32 +379,8 @@ export async function openStory(path: string) {
   }
 }
 
-/** Makes a scene, or one of its choices, lead somewhere. */
-export function connect(scene: Scene, to: string, choice?: number) {
-  if (choice !== undefined) {
-    if (scene.choices?.[choice]) scene.choices[choice].to = to;
-    return;
-  }
-  if (scene.choices?.length) return;
-  delete scene.ending;
-  const open = scene.go?.find((go) => !go.if);
-  if (open) open.to = to;
-  else scene.go = [...(scene.go ?? []), { to }];
-}
-
 export function freeName(name: string, taken: string[], join = "_") {
   let free = name;
   for (let number = 2; taken.includes(free); number++) free = `${name}${join}${number}`;
   return free;
-}
-
-/** "A cat in a box!" as a name for a scene or a file: `a_cat_in_a_box`. */
-export function slug(text: string, join = "_") {
-  const words = text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, join)
-    .replace(new RegExp(`^${join}+|${join}+$`, "g"), "");
-  return /^[a-z]/.test(words) ? words : words ? `n${join}${words}` : "";
 }

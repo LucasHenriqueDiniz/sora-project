@@ -3,7 +3,7 @@
     "name": "Sora Engine",
     "slug": "vn-engine",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "dark",
     "androidNavigationBar": {

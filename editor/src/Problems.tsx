@@ -1,11 +1,13 @@
-import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { CircleAlert, CircleCheck, Images, TriangleAlert } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toMake } from "@core/art.ts";
 import { useStudio } from "./store";
 
 /** The strip at the bottom: what is wrong, and a click away from the line to fix. */
 export default function Problems() {
-  const { problems, project, path, goTo } = useStudio();
+  const { problems, project, path, view, goTo, setView } = useStudio();
   const [open, setOpen] = useState(false);
+  const missing = useMemo(() => toMake(project).length, [project]);
   const errors = problems.filter((problem) => problem.level === "error").length;
   const scenes = Object.values(project.story.scenes);
   const lines = scenes.reduce((sum, scene) => sum + scene.steps.filter((step) => step.do === "say").length, 0);
@@ -35,6 +37,11 @@ export default function Problems() {
           <span className="fine">
             <CircleCheck size={14} /> Everything fits together
           </span>
+        )}
+        {missing > 0 && view !== "art" && (
+          <button className="link quiet" title="What the story asks for and nobody made yet. It plays without it" onClick={() => setView("art")}>
+            <Images size={14} /> {missing} to make
+          </button>
         )}
         <div className="spacer" />
         <span>

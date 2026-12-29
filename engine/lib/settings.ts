@@ -11,14 +11,18 @@ export interface Settings {
   skipUnread: boolean;
   /** The screen may shake and flash. */
   motion: boolean;
+  /** Some choices have little time. Without this, the player takes all they need. */
+  hurry: boolean;
   /** Volumes go from 0 to 5. */
   music: number;
   sounds: number;
   voices: number;
+  /** Everything is silent, whatever the volumes. */
+  muted: boolean;
 }
 
 export const useSettings = create<Settings>()(
-  persist((): Settings => ({ textSpeed: 30, textSize: 1, skipUnread: false, motion: true, music: 3, sounds: 4, voices: 4 }), {
+  persist((): Settings => ({ textSpeed: 30, textSize: 1, skipUnread: false, motion: true, hurry: true, music: 3, sounds: 4, voices: 4, muted: false }), {
     name: "sora:settings",
     storage: createJSONStorage(() => AsyncStorage),
   })

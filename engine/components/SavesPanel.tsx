@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "@/constants/theme";
 import { click } from "@/lib/audio";
-import { placeFile, source } from "@/lib/bundle";
 import { usePlayer, type Save } from "@/lib/player";
+import { useWords } from "@/lib/words";
+import { PlacePicture } from "./Backdrop";
 import Button from "./Button";
 import Panel from "./Panel";
 
@@ -17,6 +18,7 @@ interface Props {
 /** The save slots. The same list saves and loads. */
 export default function SavesPanel({ mode, onClose, onOpen }: Props) {
   const { auto, saves, save, open } = usePlayer();
+  const words = useWords();
   const load = (one: Save) => {
     open(one);
     onOpen?.();
@@ -25,27 +27,27 @@ export default function SavesPanel({ mode, onClose, onOpen }: Props) {
 
   if (replacing !== null) {
     return (
-      <Panel title="Replace this save?" onClose={() => setReplacing(null)}>
-        <Slot name={`Save ${replacing + 1}`} save={saves[replacing]} />
+      <Panel title={words.replaceAsk} onClose={() => setReplacing(null)}>
+        <Slot name={`${words.slot} ${replacing + 1}`} save={saves[replacing]} />
         <Button
           main
-          label="Replace it"
+          label={words.replace}
           onPress={() => {
             save(replacing);
             setReplacing(null);
           }}
         />
-        <Button label="Keep it" onPress={() => setReplacing(null)} />
+        <Button label={words.keep} onPress={() => setReplacing(null)} />
       </Panel>
     );
   }
   return (
-    <Panel title={mode === "save" ? "Save" : "Load"} onClose={onClose}>
-      {mode === "load" && auto && <Slot name="Last line you read" save={auto} onPress={() => load(auto)} />}
+    <Panel title={words[mode]} onClose={onClose}>
+      {mode === "load" && auto && <Slot name={words.lastLine} save={auto} onPress={() => load(auto)} />}
       {saves.map((one, slot) => (
         <Slot
           key={slot}
-          name={`Save ${slot + 1}`}
+          name={`${words.slot} ${slot + 1}`}
           save={one}
           onPress={mode === "save" ? () => (one ? setReplacing(slot) : save(slot)) : one ? () => load(one) : undefined}
         />
@@ -55,8 +57,9 @@ export default function SavesPanel({ mode, onClose, onOpen }: Props) {
 }
 
 function Slot({ name, save, onPress }: { name: string; save: Save | null; onPress?: () => void }) {
-  const bundle = usePlayer((state) => state.bundle);
-  const picture = placeFile(bundle, save?.progress.stage.place);
+  const { scenes, language } = usePlayer((state) => state.bundle.story);
+  const words = useWords();
+  const place = save?.progress.stage.place;
   return (
     <Pressable
       accessibilityRole="button"
@@ -68,13 +71,13 @@ function Slot({ name, save, onPress }: { name: string; save: Save | null; onPres
       }}
       style={(state) => [styles.slot, (state.pressed || (state as { hovered?: boolean }).hovered) && styles.active, !save && styles.empty]}
     >
-      <View style={styles.picture}>{picture !== undefined && <Image source={source(picture)} style={styles.image} resizeMode="cover" />}</View>
+      <View style={styles.picture}>{place && <PlacePicture name={place} as="small" />}</View>
       <View style={styles.words}>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.line} numberOfLines={2}>
-          {save ? save.line || bundle.story.scenes[save.progress.scene]?.name : "Empty"}
+          {save ? save.line || scenes[save.progress.scene]?.name : words.empty}
         </Text>
-        {save && <Text style={styles.when}>{new Date(save.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</Text>}
+        {save && <Text style={styles.when}>{new Date(save.at).toLocaleString(language ?? "en", { dateStyle: "medium", timeStyle: "short" })}</Text>}
       </View>
     </Pressable>
   );
@@ -85,7 +88,6 @@ const styles = StyleSheet.create({
   active: { backgroundColor: "#46387a" },
   empty: { opacity: 0.65 },
   picture: { width: 92, height: 58, borderRadius: 9, overflow: "hidden", backgroundColor: colors.ink },
-  image: { width: "100%", height: "100%" },
   words: { flex: 1 },
   name: { fontFamily: fonts.strong, fontSize: 14, color: colors.coral },
   line: { fontFamily: fonts.text, fontSize: 14, lineHeight: 19, color: colors.cream },

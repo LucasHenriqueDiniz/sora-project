@@ -1,6 +1,6 @@
 import { FolderOpen, Plus, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { desktop, disk, forget, openSample, pickFolder, storiesFolder, type Known } from "./disk";
+import { desktop, disk, forget, openSample, pickFolder, SAMPLES, storiesFolder, type Known } from "./disk";
 import { openStory, useStudio } from "./store";
 import { Dialog, Field } from "./ui";
 import sky from "../../stories/a-day-with-rin/places/sunset-sky.webp";
@@ -17,9 +17,9 @@ export default function Welcome() {
     const folder = await pickFolder("Open the folder of a story");
     if (folder) await openStory(folder);
   };
-  const sample = async () => {
+  const sample = async (name: keyof typeof SAMPLES) => {
     try {
-      await openStory(await openSample(await storiesFolder()));
+      await openStory(await openSample(name, await storiesFolder()));
     } catch (error) {
       fail(error);
     }
@@ -40,12 +40,18 @@ export default function Welcome() {
               <button className="button big" onClick={() => void openFolder()}>
                 <FolderOpen size={18} /> Open a story
               </button>
-              <button className="button big" onClick={() => void sample()}>
-                <Sparkles size={18} /> See the sample
-              </button>
             </>
           )}
         </div>
+        {desktop && (
+          <div className="welcome-samples">
+            {Object.entries(SAMPLES).map(([name, label]) => (
+              <button key={name} className="link" onClick={() => void sample(name as keyof typeof SAMPLES)}>
+                <Sparkles size={15} /> {label}
+              </button>
+            ))}
+          </div>
+        )}
         {known.length > 0 && (
           <section className="recent">
             <h2>{desktop ? "Recent stories" : "Your stories"}</h2>

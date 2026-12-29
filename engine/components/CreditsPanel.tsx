@@ -2,12 +2,13 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "@/constants/theme";
 import { usePlayer } from "@/lib/player";
+import { useWords } from "@/lib/words";
 import Panel from "./Panel";
 
 export default function CreditsPanel({ onClose }: { onClose: () => void }) {
   const credits = usePlayer((state) => state.bundle.story.credits) ?? [];
   return (
-    <Panel title="Credits" onClose={onClose}>
+    <Panel title={useWords().credits} onClose={onClose}>
       {credits.map(({ what, who }) => (
         <View key={what} style={styles.item}>
           <Text style={styles.what}>{what}</Text>

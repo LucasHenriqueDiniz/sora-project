@@ -7,7 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
-  plugins: [react(), stories(path.resolve(__dirname, "../stories"))],
+  // SORA_STORIES is another folder of stories, to try things without touching the ones here.
+  plugins: [react(), stories(path.resolve(__dirname, process.env.SORA_STORIES ?? "../stories"))],
   resolve: {
     alias: {
       "@core": path.resolve(__dirname, "../core"),
