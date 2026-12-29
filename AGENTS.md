@@ -9,7 +9,6 @@ A visual novel maker. A story is a folder of plain scripts, `core/` knows the ru
 | `sora.ts` | The command line, on top of `core/` |
 | `engine/` | The game: Expo, for phones and the browser |
 | `editor/` | The editor: React, in the browser or in a Tauri window |
-| `old/` | Code nothing uses any more, kept until its owner decides. Do not build on it |
 
 Everything in the repository is in English.
 

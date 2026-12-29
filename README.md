@@ -65,7 +65,6 @@ node sora.ts new stories/my-story "My Story"
 | [`core/`](core) | The rules: reads, checks, plays and draws a story. No packages |
 | [`engine/`](engine) | The game. Expo, React Native |
 | [`editor/`](editor) | The editor. React, and Tauri for the desktop. [How it works](editor/ARCHITECTURE.md) |
-| `old/` | Code from the first version that nothing uses any more |
 
 ## What is missing
 
