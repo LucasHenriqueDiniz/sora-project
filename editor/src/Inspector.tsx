@@ -19,6 +19,7 @@ import {
   Plus,
   SlidersHorizontal,
   StickyNote,
+  Timer,
   Trash2,
   UserMinus,
   UserPlus,
@@ -32,11 +33,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { nextSpeaker } from "@core/direct.ts";
 import { BUILT_IN } from "@core/games.ts";
 import { humanize, parseScript, slug, writeStep } from "@core/script.ts";
-import { LIGHTS, MOVES, SPOTS, TRANSITIONS, WEATHERS, type Condition, type Go, type Light, type Move, type Play as PlayStep, type Scene, type Spot, type Step, type Transition, type Weather } from "@core/types.ts";
+import { LIGHTS, MOVES, SPOTS, TRANSITIONS, WEATHERS, type Choice, type Condition, type Go, type Light, type Move, type Play as PlayStep, type Scene, type Spot, type Step, type Transition, type Weather } from "@core/types.ts";
 import { library, nameOf, peopleOptions, placesNow } from "./art";
 import { Moment, momentAt } from "./Moment";
 import { freeName, useStudio } from "./store";
-import { ConditionFields, FacePick, Field, GamePick, NumberInput, PersonPick, Pick, PlacePick, sceneOptions, SoundPick, TextArea, TextInput, useKeys, ValueInput, ValuePick } from "./ui";
+import { ConditionFields, FacePick, Field, GamePick, isVideo, NumberInput, PersonPick, Pick, PlacePick, sceneOptions, SoundPick, TextArea, TextInput, useKeys, ValueInput, ValuePick } from "./ui";
 
 type Change = (apply: (scene: Scene) => void, key?: string) => void;
 
@@ -176,7 +177,7 @@ export const KINDS: Record<Step["do"], { label: string; icon: ReactNode; make: (
   show: { label: "Someone comes in", icon: <UserPlus size={15} />, make: () => ({ do: "show", who: peopleOptions()[0]?.[0] ?? "someone", move: "fade" }) },
   hide: { label: "Someone leaves", icon: <UserMinus size={15} />, make: () => ({ do: "hide", who: "all" }) },
   zoom: { label: "Get close to someone", icon: <ZoomIn size={15} />, make: () => ({ do: "zoom", who: peopleOptions()[0]?.[0] ?? "" }) },
-  play: { label: "A game", icon: <Gamepad2 size={15} />, make: () => ({ do: "play", game: "timing" }) },
+  play: { label: "A game or a video", icon: <Gamepad2 size={15} />, make: () => ({ do: "play", game: "timing" }) },
   chat: { label: "Messages on the phone", icon: <MessageCircle size={15} />, make: () => ({ do: "chat", name: peopleOptions()[0]?.[0] ?? "" }) },
   ask: { label: "Something for the player to write", icon: <PencilLine size={15} />, make: () => ({ do: "ask", name: Object.entries(useStudio.getState().project.story.values).find(([, info]) => typeof info.start === "string")?.[0] ?? "player_name", text: "What is your name?" }) },
   music: { label: "Music", icon: <Music size={15} />, make: () => ({ do: "music", name: Object.keys(library().music)[0] ?? "" }) },
@@ -417,9 +418,11 @@ export function StepFields({ step, set }: { step: Step; set: (part: Partial<Step
         </>
       );
     case "play":
+      // A video gives nothing back, and has nothing to set.
+      if (isVideo(step.game)) return <GamePick label="Video" value={step.game} onChange={(game) => game && set({ game })} />;
       return (
         <>
-          <GamePick label="Game" value={step.game} onChange={(game) => game && set({ game })} />
+          <GamePick label="Game" value={step.game} onChange={(game) => game && set(isVideo(game) ? { game, value: undefined, options: undefined } : { game })} />
           <span className="hint">gives</span>
           <ValuePick label="What gets the result" value={step.value ?? ""} none="nothing" onChange={(value) => set({ value: value || undefined })} />
           <TextInput aria-label="Options of the game" value={optionsOf(step)} placeholder={/Options: ([^.]*)/.exec(BUILT_IN[step.game]?.about ?? "") ? "level=2 rounds=3" : "Options, such as level=2"} title={BUILT_IN[step.game]?.about} onChange={(event) => set({ options: readOptions(event.target.value) }, "options")} />
@@ -510,6 +513,7 @@ export function setMode(scene: Scene, to: Mode) {
   const onward = scene.go?.find((go) => !go.if)?.to ?? scene.choices?.[0]?.to ?? "";
   delete scene.go;
   delete scene.choices;
+  delete scene.late;
   delete scene.ending;
   if (to === "goes" && onward) scene.go = [{ to: onward }];
   if (to === "asks") scene.choices = [{ text: "Yes", to: onward, steps: [] }, { text: "No", to: "", steps: [] }];
@@ -607,6 +611,14 @@ function Exits({ id, scene, change }: SectionProps) {
   );
 }
 
+/** Puts someone at a point of the map, in the place of whoever was `at` there, or nobody. */
+function setThere(spot: NonNullable<Choice["spot"]>, at: number, who: string | undefined) {
+  const there = [...(spot.who ?? [])];
+  there.splice(at, 1, ...(who && !there.includes(who) ? [who] : []));
+  if (there.length) spot.who = there;
+  else delete spot.who;
+}
+
 const QUIET: Step["do"][] = ["set", "notice", "sound", "later", "note"];
 
 function Choices({ id, scene, change }: SectionProps) {
@@ -678,6 +690,14 @@ function Choices({ id, scene, change }: SectionProps) {
               </button>
             )}
           </div>
+          {choice.spot && (
+            <div className="row">
+              <span className="row-label">who is there</span>
+              {[...(choice.spot.who ?? []), undefined].map((who, at) => (
+                <PersonPick key={at} label="Who is there" value={who} none={at ? "and..." : "Nobody"} onChange={(next) => change((draft) => setThere(draft.choices![index].spot!, at, next))} />
+              ))}
+            </div>
+          )}
           {choice.steps.length > 0 && (
             <ol className="steps">
               {choice.steps.map((step, at) => (
@@ -693,9 +713,36 @@ function Choices({ id, scene, change }: SectionProps) {
           <AddStep kinds={QUIET} onAdd={(step) => change((draft) => draft.choices![index].steps.push(step))} />
         </div>
       ))}
-      <button className="button add" onClick={() => change((draft) => draft.choices!.push({ text: "Another choice", to: "", steps: [] }))}>
-        <Plus size={16} /> Choice
-      </button>
+      {scene.late && (
+        <div className="box">
+          <div className="row">
+            <span className="row-label">nobody picks in</span>
+            <NumberInput label="Seconds to choose" min={1} value={scene.late.seconds} onChange={(seconds) => seconds > 0 && change((draft) => (draft.late!.seconds = seconds), "late")} />
+            <span className="hint">seconds</span>
+            <div className="spacer" />
+            <button className="icon-button" aria-label="Take all the time" title="Give the player all the time" onClick={() => change((draft) => void delete draft.late)}>
+              <X size={14} />
+            </button>
+          </div>
+          <div className="row">
+            <span className="row-label">goes to</span>
+            <Pick label="Goes to when the time is up" value={scene.late.to} options={sceneOptions(id)} onChange={(to) => to && change((draft) => (draft.late!.to = to))} />
+            <button className="link" onClick={() => addScene({ scene: id, exit: "late" })}>
+              New scene
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="row">
+        <button className="button add" onClick={() => change((draft) => draft.choices!.push({ text: "Another choice", to: "", steps: [] }))}>
+          <Plus size={16} /> Choice
+        </button>
+        {!scene.late && (
+          <button className="button add" title="Where the story goes when nobody picks in time" disabled={!sceneOptions(id).length} onClick={() => change((draft) => (draft.late = { to: sceneOptions(id)[0][0], seconds: 6 }))}>
+            <Timer size={16} /> Time to choose
+          </button>
+        )}
+      </div>
     </>
   );
 }

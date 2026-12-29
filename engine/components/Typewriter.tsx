@@ -12,10 +12,11 @@ interface Props {
   size: number;
   done: boolean;
   onDone: () => void;
+  onWord: (word: string) => void;
 }
 
 /** Shows the line letter by letter. */
-export default function Typewriter({ text, speed, size, done, onDone }: Props) {
+export default function Typewriter({ text, speed, size, done, onDone, onWord }: Props) {
   const [count, setCount] = useState(0);
   const finished = useRef(onDone);
   finished.current = onDone;
@@ -38,7 +39,7 @@ export default function Typewriter({ text, speed, size, done, onDone }: Props) {
 
   return (
     <Text style={[styles.text, { fontSize: 19 * size, lineHeight: 29 * size }]} accessibilityLabel={plain(text)}>
-      <Words text={text} shown={done ? length : count} />
+      <Words text={text} shown={done ? length : count} onWord={onWord} />
     </Text>
   );
 }

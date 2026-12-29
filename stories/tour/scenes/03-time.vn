@@ -1,6 +1,7 @@
 == years_ago
 @timeline Ten years ago
-// From here on the scenes are in another timeline, until it ends.
+// From here on the scenes are in another timeline, until it ends. The calendar goes back with it.
+@set day -3652
 @place station at memory
 @show kai sad
 
@@ -14,6 +15,9 @@ sora: Then I'll wait with you. I'm Sora.
 == last_train "The last train"
 @timeline end
 @chapter Stop 3: Endings
+@set day +3652
+// A video plays by itself, and the story waits for its end. This one still has to be made, so its words stand in for it.
+@play last_train
 @place station at night with rain
 @show kai at right
 @show sora at left

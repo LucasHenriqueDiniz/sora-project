@@ -154,7 +154,7 @@ export function Gallery({ title, items, value, onPick, onClose, make }: GalleryP
 }
 
 /** Someone, a place or a sound that the story can already use. Its file comes whenever it comes. */
-export function NewThing({ folder, title, example, onMade, onClose }: { folder: "places" | "music" | "sounds" | "voices" | "games"; title: string; example: string; onMade: (id: string) => void; onClose: () => void }) {
+export function NewThing({ folder, title, example, onMade, onClose }: { folder: "places" | "music" | "sounds" | "voices" | "games" | "videos"; title: string; example: string; onMade: (id: string) => void; onClose: () => void }) {
   const { edit } = useStudio();
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
@@ -323,10 +323,13 @@ export function SoundPick({ kind, others = [], ...pick }: Omit<PickProps, "optio
 /** The names of a folder: the files there are, and the ones the story asked for. */
 const wantedNames = (folder: string, there: string[]) => [...new Set([...there, ...Object.keys(useStudio.getState().project.story.wanted ?? {}).flatMap((path) => (path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : []))])];
 
-/** Picks a game: one that comes with the engine, one of the story, or one that somebody will make. */
+/** The script plays a video the way it plays a game. */
+export const isVideo = (name: string) => wantedNames("videos", Object.keys(library().videos)).includes(name);
+
+/** Picks a game: one that comes with the engine, one of the story, or one that somebody will make. Or a video. */
 export function GamePick(pick: Omit<PickProps, "options">) {
   const [making, setMaking] = useState(false);
-  const names = wantedNames("games", [...Object.keys(BUILT_IN), ...Object.keys(library().games)]);
+  const names = [...wantedNames("games", [...Object.keys(BUILT_IN), ...Object.keys(library().games)]), ...wantedNames("videos", Object.keys(library().videos))];
   return (
     <>
       <Pick {...pick} options={[...names.map((id): [string, string] => [id, humanize(id)]), [NEW, "A new game..."]]} onChange={(game) => (game === NEW ? setMaking(true) : pick.onChange(game))} />
@@ -363,6 +366,12 @@ export function ValuePick({ value, onChange, none, label = "Value", kind }: { va
   );
 }
 
+/** As the calendar on the wall has it, and not the one of the clock of the world. */
+export function today(): string {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+}
+
 /** What someone may want a story to remember, and how each one starts. */
 const KINDS_OF_VALUE: { id: string; label: string; example: string; info: ValueInfo }[] = [
   { id: "yes", label: "Yes or no", example: "Saved the cat", info: { start: false } },
@@ -371,6 +380,7 @@ const KINDS_OF_VALUE: { id: string; label: string; example: string; info: ValueI
   { id: "money", label: "Money", example: "Coins", info: { start: 0, show: "money", always: true } },
   { id: "friend", label: "A friendship", example: "Rin's friendship", info: { start: 0, show: "friend" } },
   { id: "bar", label: "A bar", example: "Energy", info: { start: 5, show: "bar", max: 10 } },
+  { id: "date", label: "The day it is", example: "Day", info: { start: 1, show: "date", from: today(), always: true } },
   { id: "text", label: "Something the player writes", example: "Player name", info: { start: "" } },
 ];
 

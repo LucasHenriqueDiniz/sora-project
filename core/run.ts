@@ -1,4 +1,4 @@
-import type { Actor, Ask, Choice, Condition, Cue, Ending, Message, Person, Play, Progress, Say, Scene, Spot, Stage, Step, Stop, Story, Test, Turn, Value } from "./types.ts";
+import type { Actor, Ask, Choice, Condition, Cue, Ending, Late, Message, Person, Play, Progress, Say, Scene, Spot, Stage, Step, Stop, Story, Test, Turn, Value, ValueInfo } from "./types.ts";
 
 /**
  * The rules of a playthrough, as pure functions: progress in, progress out. The engine,
@@ -33,7 +33,7 @@ export const everyStep = (story: Story): Step[] => Object.values(story.scenes).f
 
 /** Everything a story ever asks about its values. */
 export const everyTest = (story: Story): Test[] =>
-  [...everyStep(story), ...Object.values(story.scenes).flatMap((scene) => [...(scene.choices ?? []), ...(scene.go ?? [])])].flatMap((one) => one.if ?? []);
+  [...everyStep(story), ...Object.values(story.scenes).flatMap((scene) => [...(scene.choices ?? []), ...(scene.late ? [scene.late] : []), ...(scene.go ?? [])])].flatMap((one) => one.if ?? []);
 
 type People = Record<string, Person>;
 
@@ -177,9 +177,26 @@ export function choose(story: Story, progress: Progress, choice: Choice): Turn {
   // In a conversation, what the player picks is what they send.
   const talk = progress.stage.chat?.name;
   const sent = talk ? tell(progress, talk, { text: fill(choice.text, progress.values), you: true }) : progress;
-  // Whatever is left of the scene still happens. There may be no line here, and then none went by.
-  const rest = walk(story, story.scenes[progress.scene], currentLine(story, progress) ? read(sent) : sent, []);
-  return go(story, choice.steps.reduce((turn, step) => act(story, turn, step), { progress: rest.progress, cues: rest.cues }), choice.to);
+  return leaveBy(story, sent, choice.to, choice.steps);
+}
+
+/** What happens to whoever takes too long, while the choices are up. */
+export function deadline(story: Story, progress: Progress): Late | null {
+  const late = story.scenes[progress.scene]?.late;
+  if (!late || !openChoices(story, progress).length) return null;
+  return holds(late.if, walk(story, story.scenes[progress.scene], progress, []).progress.values) ? late : null;
+}
+
+/** Nobody picked in time. */
+export function runOut(story: Story, progress: Progress): Turn {
+  const late = deadline(story, progress);
+  return late ? leaveBy(story, progress, late.to) : { progress, cues: [] };
+}
+
+/** Whatever is left of the scene still happens on the way out. There may be no line here, and then none went by. */
+function leaveBy(story: Story, progress: Progress, to: string, steps: Step[] = []): Turn {
+  const { stopped, ...rest } = walk(story, story.scenes[progress.scene], currentLine(story, progress) ? read(progress) : progress, []);
+  return go(story, steps.reduce((turn, step) => act(story, turn, step), rest), to);
 }
 
 export function currentLine(story: Story, progress: Progress): Say | null {
@@ -202,15 +219,47 @@ export const fill = (text: string, values: Record<string, Value>) =>
 /** The text without the marks of `*italics*` and `**bold**`. */
 export const plain = (text: string) => styled(text).map((part) => part.text).join("");
 
-/** A text in parts, by how each one is written. */
-export function styled(text: string): { text: string; style?: "italic" | "bold" }[] {
+export interface Part {
+  text: string;
+  style?: "italic" | "bold";
+  /** The one of the `words` that this is. */
+  word?: string;
+}
+
+/** A text in parts, by how each one is written. The `words` that the story explains are parts of their own. */
+export function styled(text: string, words: string[] = []): Part[] {
   return text
     .split(/(\*\*[^\s*](?:[^*]*[^\s*])?\*\*|\*[^\s*](?:[^*]*[^\s*])?\*)/)
     .filter(Boolean)
-    .map((part) => {
+    .flatMap((part) => {
       const marks = /^(\*{1,2})[^*]+\1$/.exec(part)?.[1];
-      return marks ? { text: part.slice(marks.length, -marks.length), style: marks === "*" ? "italic" : "bold" } : { text: part };
+      const parts = apart(marks ? part.slice(marks.length, -marks.length) : part, words);
+      return marks ? parts.map((one): Part => ({ ...one, style: marks === "*" ? "italic" : "bold" })) : parts;
     });
+}
+
+/** Some languages have no spaces between words, nor big and small letters. There any place is good to cut. */
+const isLetter = (letter = "") => letter.toLowerCase() !== letter.toUpperCase() || /\d/.test(letter);
+
+/** Takes these words out of a text, the longest first and whatever the size of their letters. */
+function apart(text: string, words: string[]): Part[] {
+  if (!words.length) return [{ text }];
+  const any = new RegExp([...words].sort((a, b) => b.length - a.length).map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("|"), "gi");
+  const parts: Part[] = [];
+  let from = 0;
+  for (const { 0: found, index = 0 } of text.matchAll(any)) {
+    if ((isLetter(text[index - 1]) && isLetter(found[0])) || (isLetter(text[index + found.length]) && isLetter(found[found.length - 1]))) continue;
+    if (index > from) parts.push({ text: text.slice(from, index) });
+    parts.push({ text: found, word: words.find((word) => word.toLowerCase() === found.toLowerCase()) });
+    from = index + found.length;
+  }
+  return from < text.length ? [...parts, { text: text.slice(from) }] : parts;
+}
+
+/** The day a date is at. The calendar is the same everywhere, so the clock of the player does not matter. */
+export function dayOf({ from = "", start }: ValueInfo, value: Value): Date {
+  const [year, month, day] = from.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + Number(value) - Number(start)));
 }
 
 /** A save only fits a story that still has the line it stopped at. */

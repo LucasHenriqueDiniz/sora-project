@@ -7,7 +7,7 @@ import type { Library } from "./types.ts";
 
 /** The art and sound of a story: what it has, what nobody uses, and what still has to be made. */
 
-export type Folder = "places" | "people" | "items" | "games" | "music" | "sounds" | "voices";
+export type Folder = "places" | "people" | "items" | "games" | "videos" | "music" | "sounds" | "voices";
 
 export interface Piece {
   folder: Folder;
@@ -33,6 +33,7 @@ export function listArt({ story, library }: Pick<Project, "story" | "library">):
     if (who) face(who);
     if (show === "item") use(`items/${name}`);
   }
+  for (const scene of Object.values(story.scenes)) for (const who of (scene.choices ?? []).flatMap((choice) => choice.spot?.who ?? [])) face(who);
   const steps = everyStep(story);
   const shown = new Set(steps.flatMap((step) => (step.do === "show" ? step.who : [])));
   // The player can go through a whole story without being seen, and then nobody misses their picture.
@@ -41,14 +42,14 @@ export function listArt({ story, library }: Pick<Project, "story" | "library">):
     if (step.do === "place") use(`places/${step.place}`);
     if (step.do === "music" && step.name) use(`music/${step.name}`);
     if (step.do === "sound") use(`sounds/${step.name}`);
-    if (step.do === "play") use(`games/${step.game}`);
+    if (step.do === "play") use(`${library.videos[step.game] || story.wanted?.[`videos/${step.game}`] ? "videos" : "games"}/${step.game}`);
     if (step.do === "show") face(step.who, step.face);
     if (step.do === "say" && step.who && step.face && !unseen(step.who)) face(step.who, step.face);
     if (step.do === "say" && step.voice) use(`voices/${step.voice}`);
   }
 
   const files = new Map<string, string>();
-  for (const folder of ["places", "items", "games", "music", "sounds", "voices"] as const) for (const [name, file] of Object.entries(library[folder])) files.set(`${folder}/${name}`, file);
+  for (const folder of ["places", "items", "games", "videos", "music", "sounds", "voices"] as const) for (const [name, file] of Object.entries(library[folder])) files.set(`${folder}/${name}`, file);
   for (const [who, faces] of Object.entries(library.people)) for (const [name, file] of Object.entries(faces)) files.set(`people/${who}/${name}`, file);
 
   const wanted = story.wanted ?? {};

@@ -39,7 +39,7 @@ export function drawMoment(project: Told, stage: Stage, link: (file: string) => 
   const text = (words: string) => escape(fill(words, values));
   const inFront =
     (chat ? drawChat(project, chat, text) : "") +
-    choices.map(({ spot, text: words }, index) => (spot ? `<span class="point" data-choice="${index}" style="left:${spot.x}%;top:${spot.y}%">${text(words)}</span>` : "")).join("") +
+    choices.map(({ spot, text: words }, index) => (spot ? `<span class="point" data-choice="${index}" style="left:${spot.x}%;top:${spot.y}%">${(spot.who ?? []).map((who) => `<img src="${personPicture(project, who, undefined, link)}" alt="" draggable="false">`).join("")}${text(words)}</span>` : "")).join("") +
     (on?.do === "play" ? `<span class="stop"><b>▶</b>${escape(humanize(on.game))}</span>` : "") +
     (on?.do === "ask" ? `<span class="stop"><b>✎</b>${text(on.text)}</span>` : "");
   return `<div class="moment${near ? " near" : ""}"><div class="scenery"${close ? ` style="transform:scale(1.35);transform-origin:${round(close.x * 100)}% 25%"` : ""}>${
@@ -113,7 +113,8 @@ export const MOMENT_STYLE = `
 .moment .actor.dim img{filter:brightness(.68)}
 .moment .actor b{position:absolute;left:58%;top:2%;padding:.6cqw 1.6cqw;border-radius:9cqw 9cqw 9cqw 1cqw;background:#fff3e6;color:#17122b;font:700 4.6cqw/1.25 Nunito,system-ui,sans-serif;white-space:nowrap}
 .moment.near .actor b{top:5%}
-.moment .point{position:absolute;transform:translate(-50%,-50%);max-width:40%;padding:.9cqw 2.4cqw;border:.5cqw solid #ff9b73;border-radius:9cqw;background:#fff3e6;color:#17122b;font:700 3.6cqw/1.2 Nunito,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.moment .point{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:40%;padding:.9cqw 2.4cqw;border:.5cqw solid #ff9b73;border-radius:9cqw;background:#fff3e6;color:#17122b;font:700 3.6cqw/1.2 Nunito,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.moment .point img{display:inline-block;width:5.4cqw;height:5.4cqw;margin:-1cqw .8cqw -1cqw -1.6cqw;border-radius:50%;background:#c3b6dc;object-fit:cover;object-position:50% 0;vertical-align:middle}
 .moment .stop{position:absolute;inset:auto 0 0;margin:auto;top:0;height:max-content;width:max-content;max-width:84%;padding:2.4cqw 4.4cqw;border-radius:4cqw;background:rgba(23,18,43,.9);color:#fff3e6;font:700 5cqw/1.25 Nunito,system-ui,sans-serif;text-align:center}
 .moment .stop b{margin-right:2cqw;color:#ff9b73}
 .moment .phone{position:absolute;left:50%;top:5%;bottom:-6%;width:40%;transform:translateX(-50%);display:flex;flex-direction:column;border:1.1cqw solid #0c0919;border-radius:4.5cqw;background:#221a3d;color:#fff3e6;overflow:hidden;font:600 2.7cqw/1.3 Nunito,system-ui,sans-serif}

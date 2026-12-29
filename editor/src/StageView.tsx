@@ -143,7 +143,7 @@ function Directing({ id, scene }: { id: string; scene: Scene }) {
       if (actor) {
         setPicked(actor.dataset.who);
         if (moved) direct((draft, now) => bringIn(draft, now, actor.dataset.who!, story.people, nearest(x)));
-      } else if (moved) direct((draft) => void (draft.choices![chosen].spot = { x: Math.round(x * 100), y: Math.round(y * 100) }));
+      } else if (moved) direct((draft) => void (draft.choices![chosen].spot = { ...draft.choices![chosen].spot, x: Math.round(x * 100), y: Math.round(y * 100) }));
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -401,6 +401,12 @@ function End({ id, scene }: { id: string; scene: Scene }) {
             {way(choice.to, `choice-${index}`)}
           </div>
         ))}
+        {scene.late && (
+          <div className="stage-choice">
+            <span>Nobody picks in {scene.late.seconds} s</span>
+            {way(scene.late.to, "late")}
+          </div>
+        )}
         <button className="button" onClick={() => change((draft) => draft.choices!.push({ text: "", to: "", steps: [], ...(map && { spot: { x: 50, y: 40 } }) }))}>
           <Plus size={16} /> {map ? "Another point" : "Another choice"}
         </button>

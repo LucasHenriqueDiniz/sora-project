@@ -9,7 +9,7 @@ import type { Condition, Scene, Step, Story } from "./types.ts";
  */
 
 export interface Exit {
-  /** `choice-0`, `go-1`, `later-0`: what in the scene it comes from. */
+  /** `choice-0`, `late`, `go-1`, `later-0`: what in the scene it comes from. */
   key: string;
   to: string;
   /** What the player picks, or what has to be true. A plain exit has nothing to say. */
@@ -27,6 +27,7 @@ export function exitsOf(scene: Scene): Exit[] {
     );
   return [
     ...(scene.choices ?? []).flatMap((choice, index): Exit[] => [{ key: `choice-${index}`, to: choice.to, text: choice.text, if: choice.if }, ...later(choice.steps, `${index}-`)]),
+    ...(scene.late ? [{ key: "late", to: scene.late.to, text: `Nobody picks in ${scene.late.seconds} s`, if: scene.late.if }] : []),
     ...(scene.go ?? []).map((go, index): Exit => ({ key: `go-${index}`, to: go.to, if: go.if, ...(go.if && { text: `If ${humanize(writeCondition(go.if)).toLowerCase()}` }) })),
     ...later(scene.steps, ""),
   ];

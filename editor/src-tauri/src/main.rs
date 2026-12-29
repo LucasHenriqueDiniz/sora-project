@@ -11,7 +11,7 @@ use std::time::UNIX_EPOCH;
 use tauri::Manager;
 
 const STORY_FILE: &str = "story.json";
-const ART_FOLDERS: [&str; 7] = ["places", "people", "items", "games", "music", "sounds", "voices"];
+const ART_FOLDERS: [&str; 8] = ["places", "people", "items", "games", "videos", "music", "sounds", "voices"];
 /// The stories that come with the editor, in the folder `samples` next to it.
 const SAMPLES: [&str; 2] = ["a-day-with-rin", "tour"];
 

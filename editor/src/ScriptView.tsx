@@ -66,6 +66,7 @@ function complete(context: CompletionContext) {
 
   if (/^\s*@\w*$/.test(before)) return { from: context.pos - word.length, options: Object.entries(COMMANDS).map(([label, detail]) => ({ label, detail })) };
   if (/->\s*[\w-]*$/.test(before) || /@later\s+(\d+|stop)\s+[\w-]*$/.test(before)) return names(Object.keys(story.scenes));
+  if (/^\s*\*.* at [\d.]+,[\d.]+ with ([\w-]+,? )*[\w-]*$/.test(before)) return names(people);
   if (/\[if (.* and )?(not )?\w*$/.test(before) || /@set\s+\w*$/.test(before) || /\{\w*$/.test(before)) return names(Object.keys(story.values));
   const command = /^\s*@(\w+)\s+(.*)$/.exec(before);
   if (command) {
@@ -80,7 +81,7 @@ function complete(context: CompletionContext) {
     if (name === "hide") return names(["all", ...people]);
     if (name === "zoom") return names(["out", ...people]);
     if (name === "chat") return names(at === 1 ? ["end", ...people] : ["on computer"]);
-    if (name === "play") return names(at === 1 ? [...Object.keys(library.games), ...Object.keys(BUILT_IN)] : Object.keys(story.values));
+    if (name === "play") return names(at === 1 ? [...Object.keys(library.games), ...Object.keys(BUILT_IN), ...Object.keys(library.videos)] : Object.keys(story.values));
     if (name === "ask") return at === 1 ? names(Object.keys(story.values).filter((value) => typeof story.values[value].start === "string")) : null;
     if (name === "show") {
       if (at === 1) return names(people);

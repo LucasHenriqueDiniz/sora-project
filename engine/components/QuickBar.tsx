@@ -1,16 +1,17 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import React from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, fonts, WIDE } from "@/constants/theme";
 import { letGo } from "@/lib/keys";
 import { usePlayer } from "@/lib/player";
+import { useScreen } from "@/lib/screen";
 import { useWords } from "@/lib/words";
 
 export type Sheet = "log" | "save" | "phone";
 
 /** What a reader reaches for all the time, under the dialogue. */
 export default function QuickBar({ open, hide }: { open: (sheet: Sheet) => void; hide: () => void }) {
-  const wide = useWindowDimensions().width >= WIDE;
+  const wide = useScreen().width >= WIDE;
   const { past, playing, preview, back, play } = usePlayer();
   const words = useWords();
   return (
@@ -34,7 +35,7 @@ interface ItemProps {
 }
 
 function Item({ icon, label, onPress, on, off }: ItemProps) {
-  const wide = useWindowDimensions().width >= WIDE;
+  const wide = useScreen().width >= WIDE;
   const color = on ? colors.ink : colors.cream;
   return (
     <Pressable

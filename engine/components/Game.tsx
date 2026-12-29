@@ -59,7 +59,7 @@ export default function Game({ play, progress, top }: { play: Play; progress: Pr
   const leave = () => answer(play.value === undefined ? undefined : typeof bundle.story.values[play.value]?.start === "boolean" ? false : typeof bundle.story.values[play.value]?.start === "number" ? 0 : "");
 
   return (
-    <View style={styles.room}>
+    <View testID="room" style={styles.room}>
       {page && !broken && <GameRoom page={page} title={humanize(play.game)} onMessage={onMessage} />}
       {broken && <Text style={styles.broken}>{broken}</Text>}
       <View style={[styles.leave, { top }]}>

@@ -21,6 +21,8 @@ sora angry: Angry!
 sora shy: A little shy...
 sora sleepy: Or about to fall asleep.
 sora: One picture of me is enough for all of that. With one for each feeling, or with a 3D body, the *same lines* use them.
+// The words of story.json stand out wherever they show up, and the menu keeps them.
+sora excited: A word with dots under it has something to tell. Tap it!
 @zoom sora
 sora smug: The camera can come close.
 @zoom out
@@ -43,6 +45,28 @@ kai scared: And a storm!
 @hide kai
 // The player looks through their own eyes, so what they feel goes next to their name.
 you surprised: Hey! Where did Kai go?
-sora laughing: Kai always runs. Come on, there is a town down there.
+sora laughing: Kai always runs.
+
+-> storm
+
+== storm "No time to think"
+@place park at dark with storm
+@show sora worried
+
+sora: It's getting worse! Where do we go?
+
+// A bar runs out while the player thinks. If nobody picks in time, the last line decides.
+* Under the tree! -> town
+    @notice Dry, more or less
+* Down to the town! -> town
+    @set energy -1
+-> soaked after 8s
+
+== soaked "Too late"
+@place park at dark with storm
+@show sora laughing
+@set energy -2
+
+sora: Too late, we're soaked! Come on, there is a town down there.
 
 -> town

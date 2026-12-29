@@ -30,8 +30,10 @@ export interface Script {
 const ID = "[A-Za-z][A-Za-z0-9_-]*";
 const SCENE = new RegExp(`^==\\s*(${ID})(?:\\s+"(.*)")?\\s*(?:==)?$`);
 const SPEAKER = new RegExp(`^([a-z][a-z0-9_-]*)(?:\\s+([a-z][a-z0-9_-]*))?:(?:\\s+(.*))?$`);
-/** A point on the picture, at the end of a choice: `School at 30,40`. */
-const POINT = /^(?:(.*?)\s+)?at\s+(\d{1,3}(?:\.\d+)?)\s*,\s*(\d{1,3}(?:\.\d+)?)$/;
+/** A point on the picture, at the end of a choice, and who is there: `School at 30,40 with rin`. */
+const POINT = /^(?:(.*?)\s+)?at\s+(\d{1,3}(?:\.\d+)?)\s*,\s*(\d{1,3}(?:\.\d+)?)(?:\s+with\s+(.+))?$/;
+/** An exit, and how long the player has before it: `-> caught after 6s`. */
+const EXIT = /^->\s*(.*?)(?:\s+after\s+(\d+(?:\.\d+)?)\s*(?:s|seconds?)?)?$/;
 const OPTION = /([A-Za-z][\w-]*)=("[^"]*"|\S+)/g;
 const TEST = new RegExp(`^(?:(not)\\s+)?(${ID})(?:\\s*(==|!=|>=|<=|>|<|=)\\s*(.+))?$`);
 
@@ -85,10 +87,14 @@ const ELSEWHERE: [names: string, here: string][] = [
   ["sfx se audio", COMMANDS.sound],
   ["phone sms text texting messages dm", COMMANDS.chat],
   ["game minigame launch run", COMMANDS.play],
+  ["video movie film cutscene opening", "@play opening, with the video in videos/opening.mp4"],
   ["input prompt name", COMMANDS.ask],
   ["toast popup notify message alert", COMMANDS.notice],
   ["var let variable flag add", COMMANDS.set],
-  ["after timer", COMMANDS.later],
+  ["after", COMMANDS.later],
+  ["timer timeout countdown timed", "-> caught after 6s, under the choices of the scene"],
+  ["date day calendar", '@set day +1, where day has "show": "date" in story.json'],
+  ["glossary term tip word", '"words": { "VRM": "What it means" }, in story.json'],
   ["end finish", COMMANDS.ending],
   ["label", '== morning_walk "Morning walk"'],
   ["jump goto go next call", "-> school_gate"],
@@ -124,7 +130,7 @@ export function parseScript(text: string, file: string): Script {
     if (content.startsWith("//")) {
       const text = content.slice(2).trim();
       if (choice && /^\s/.test(raw)) choice.steps.push({ do: "note", text });
-      else if (scene && !choice && !scene.go && !scene.ending) add({ do: "note", text });
+      else if (scene && !choice && !over(scene)) add({ do: "note", text });
       else waiting.push({ text, line });
       return;
     }
@@ -164,16 +170,26 @@ export function parseScript(text: string, file: string): Script {
       if (scene.go || scene.ending) return void fail("This scene already ends in another way. It can have choices, exits or an ending.");
       const point = POINT.exec(words);
       const spot = point && { x: Number(point[2]), y: Number(point[3]) };
+      const there = point?.[4]?.split(/\s*,\s*|\s+and\s+|\s+/);
+      if (there?.some((who) => !isId(who))) fail(`Say who is there with the names from "people": * ${point![1] ?? "Beach"} at ${point![2]},${point![3]} with rin -> ${to || "beach"}`);
       if (spot && (spot.x > 100 || spot.y > 100)) fail("A point is in percent of the picture, from the left and from the top: 0,0 is one corner and 100,100 the other.");
-      choice = { text: point ? point[1] ?? "" : words, to: isId(to) ? to : "", ...(spot && { spot }), steps: [], ...when };
+      choice = { text: point ? point[1] ?? "" : words, to: isId(to) ? to : "", ...(spot && { spot: { ...spot, ...(there && { who: there.filter(isId) }) } }), steps: [], ...when };
       (scene.choices ??= []).push(choice);
       mark.choices.push(line);
       return;
     }
 
     if (rest.startsWith("->")) {
-      const to = rest.slice(2).trim();
-      if (!isId(to)) return void fail(`An exit goes to the name of a scene: -> ${slug(to) || "school_gate"}`);
+      const [, to, seconds] = EXIT.exec(rest)!;
+      if (!isId(to)) return void fail(`An exit goes to the name of a scene: -> ${slug(to) || "school_gate"}${seconds ? ` after ${seconds}s` : ""}`);
+      if (seconds) {
+        if (!scene.choices) return void fail("This is for when nobody picks in time, so it goes under the choices.");
+        if (scene.late) return void fail("There is already a time to choose above. A scene has only one.");
+        scene.late = { to, seconds: Number(seconds), ...when };
+        mark.go.push(line);
+        choice = null;
+        return;
+      }
       if (scene.choices || scene.ending) return void fail("This scene already ends in another way. It can have choices, exits or an ending.");
       (scene.go ??= []).push({ to, ...when });
       mark.go.push(line);
@@ -203,7 +219,7 @@ export function parseScript(text: string, file: string): Script {
     }
 
     function ended() {
-      if (!scene!.go && !scene!.ending) return false;
+      if (!over(scene!)) return false;
       fail("The scene has already ended above. Move this up, or start a new scene.");
       return true;
     }
@@ -326,6 +342,9 @@ export function parseScript(text: string, file: string): Script {
   return { scenes, marks, problems };
 }
 
+/** Nothing else comes after this but more ways out. */
+const over = (scene: Scene) => Boolean(scene.go || scene.late || scene.ending);
+
 /** `*sigh*` is a line that opens in italics. Anything else with a * in front is a choice. */
 const isChoice = (text: string) => text.startsWith("*") && (!/^(\*{1,2})[^\s*][^*]*\1/.test(text) || text.includes("->"));
 
@@ -442,11 +461,13 @@ export function writeScene(id: string, scene: Scene, before?: string): string {
 
   if (scene.choices?.length || scene.go?.length || scene.ending) lines.push("");
   for (const choice of scene.choices ?? []) {
-    const spot = choice.spot ? ` at ${choice.spot.x},${choice.spot.y}` : "";
+    const spot = choice.spot ? ` at ${choice.spot.x},${choice.spot.y}${choice.spot.who?.length ? ` with ${choice.spot.who.join(", ")}` : ""}` : "";
     lines.push(`* ${choice.text}${spot} -> ${choice.to}${choice.if?.length ? ` [if ${writeCondition(choice.if)}]` : ""}`);
     for (const step of choice.steps) lines.push(`    ${writeStep(step)}`);
   }
-  for (const go of scene.go ?? []) lines.push(`-> ${go.to}${go.if?.length ? ` [if ${writeCondition(go.if)}]` : ""}`);
+  for (const go of [...(scene.late ? [scene.late] : []), ...(scene.go ?? [])]) {
+    lines.push(`-> ${go.to}${"seconds" in go ? ` after ${go.seconds}s` : ""}${go.if?.length ? ` [if ${writeCondition(go.if)}]` : ""}`);
+  }
   if (scene.ending) lines.push(`@ending "${scene.ending.title}"${scene.ending.text ? ` ${scene.ending.text.replace(/\s*\n\s*/g, " ")}` : ""}`);
   if (scene.below?.length) lines.push("", ...scene.below.map(writeNote));
   return above + lines.join("\n") + "\n";

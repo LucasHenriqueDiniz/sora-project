@@ -1,8 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { create } from "zustand";
+import { foundAt } from "@core/album.ts";
 import { keptFrom } from "@core/explore.ts";
-import { advance, answer, canResume, choose, currentLine, fill, plain, resume, start, waitingFor } from "@core/run.ts";
+import { advance, answer, canResume, choose, currentLine, fill, plain, resume, runOut, start, waitingFor } from "@core/run.ts";
 import type { Choice, Cue, Progress, Turn, Value } from "@core/types.ts";
 import { files } from "@/story/files";
 import packed from "@/story/story.json";
@@ -52,6 +53,10 @@ interface Player {
   /** Nobody had read this line before. Skipping stops here. */
   fresh: boolean;
   endings: string[];
+  /** What the player has come across, by path: `places/street`, `people/rin`, `words/VRM`. */
+  found: Record<string, true>;
+  /** The scenes they have been to, and the first words of each. */
+  been: Record<string, string>;
   /** What the ends reached so far leave for the next time through the story. */
   kept: Record<string, Value>;
   playing: "by-hand" | "auto" | "skip";
@@ -62,8 +67,12 @@ interface Player {
   save: (slot: number) => void;
   next: () => void;
   choose: (choice: Choice) => void;
+  /** Nobody picked in time. `said` is how the log tells it. */
+  runOut: (said: string) => void;
   /** Goes on with what a game, or the player, gave back. */
   answer: (given?: Value) => void;
+  /** Goes back to a scene, with everything as it was the last time there. */
+  visit: (scene: string) => Promise<void>;
   /** Undoes the last line, choices included. */
   back: () => void;
   play: (how: Player["playing"]) => void;
@@ -72,6 +81,8 @@ interface Player {
 }
 
 let noticeId = 0;
+/** How each scene was when the player last came into it. Each one is kept apart, because a long story has hundreds. */
+const doors = new Map<string, Progress>();
 
 export const usePlayer = create<Player>((set, get) => {
   const key = (name: string) => `sora:${get().bundle.story.title}:${name}`;
@@ -92,10 +103,13 @@ export const usePlayer = create<Player>((set, get) => {
   };
 
   const show = ({ progress, cues }: Turn, past: Moment[], again = false) => {
-    const { bundle, endings, seen, notices, turn, progress: before } = get();
+    const { bundle, endings, seen, found, been, notices, turn, progress: before } = get();
     if (before?.scene !== progress.scene) prepare(bundle, progress.scene);
     const auto = progress.ended ? null : snapshot(progress, past);
     const mark = lineKey(bundle, progress);
+    const finds = foundAt(bundle.story, progress).filter((path) => !found[path]);
+    const { scene } = progress;
+    const entered = cues.some((cue) => cue.do === "enter" && cue.scene === scene);
     set({
       screen: "game",
       progress,
@@ -106,10 +120,18 @@ export const usePlayer = create<Player>((set, get) => {
       auto,
       fresh: Boolean(mark && !seen[mark]),
       seen: mark ? { ...seen, [mark]: true } : seen,
+      found: finds.length ? { ...found, ...Object.fromEntries(finds.map((path) => [path, true as const])) } : found,
+      been: entered ? { ...been, [scene]: auto?.line ?? "" } : been,
       notices: [...notices, ...cues.flatMap((cue) => (cue.do === "notice" ? [{ id: ++noticeId, text: cue.text }] : []))],
     });
     store("auto", auto);
     if (mark && !seen[mark]) store("seen", get().seen);
+    if (finds.length) store("found", get().found);
+    if (entered) {
+      doors.set(scene, progress);
+      store(`been:${scene}`, progress);
+      if (been[scene] !== get().been[scene]) store("been", get().been);
+    }
     if (progress.ended) {
       set({ playing: "by-hand", kept: { ...get().kept, ...keptFrom(bundle.story, progress.values) }, endings: [...new Set([...endings, progress.ended.title])] });
       store("kept", get().kept);
@@ -149,6 +171,8 @@ export const usePlayer = create<Player>((set, get) => {
     seen: {},
     fresh: false,
     endings: [],
+    found: {},
+    been: {},
     kept: {},
     playing: "by-hand",
 
@@ -187,16 +211,18 @@ export const usePlayer = create<Player>((set, get) => {
         const progress = save && resume(story, save.progress, save.line);
         return progress && { ...save, progress, past: (save.past ?? []).filter((moment) => canResume(story, moment.progress)) };
       };
-      const [auto, saves, seen, endings, kept] = await Promise.all([
+      const [auto, saves, seen, endings, found, been, kept] = await Promise.all([
         recall<Save | null>("auto", null),
         recall<(Save | null)[]>("saves", []),
         recall<Record<string, true>>("seen", {}),
         recall<string[]>("endings", []),
+        recall<Record<string, true>>("found", {}),
+        recall<Record<string, string>>("been", {}),
         recall<Record<string, Value>>("kept", {}),
       ]);
       const cover = placeFile(get().bundle, story.cover);
       if (cover !== undefined) await load(cover);
-      set({ ready: true, auto: fits(auto), saves: Array.from({ length: SLOTS }, (_, slot) => fits(saves[slot] ?? null)), seen, endings, kept });
+      set({ ready: true, auto: fits(auto), saves: Array.from({ length: SLOTS }, (_, slot) => fits(saves[slot] ?? null)), seen, endings, found, been, kept });
       prepare(get().bundle, story.start);
     },
 
@@ -223,6 +249,23 @@ export const usePlayer = create<Player>((set, get) => {
     choose: (choice) => {
       const { bundle, progress, past } = get();
       if (progress && !progress.ended) show(choose(bundle.story, progress, choice), [...past, { progress, picked: fill(choice.text, progress.values) }]);
+    },
+    runOut: (said) => {
+      const { bundle, progress, past } = get();
+      const turn = progress && runOut(bundle.story, progress);
+      if (progress && turn && turn.progress !== progress) show(turn, [...past, { progress, picked: said }]);
+    },
+    visit: async (scene) => {
+      const { bundle, preview, been, kept } = get();
+      const { story } = bundle;
+      if (!story.scenes[scene]) return;
+      const then = doors.get(scene) ?? (preview ? null : await recall<Progress | null>(`been:${scene}`, null));
+      const now = (then?.ended ? then : resume(story, then, been[scene] ?? "")) ?? start(story, scene, 0, then?.values ?? kept).progress;
+      // The way back leads to where they were, so nobody loses their place by looking.
+      const { progress, past, auto } = get();
+      const from = progress ? { progress, past } : auto;
+      set({ notices: [], playing: "by-hand" });
+      show({ progress: now, cues: [] }, from && !from.progress.ended ? [...from.past, { progress: from.progress }] : [], true);
     },
     answer: (given) => {
       const { bundle, progress, past } = get();

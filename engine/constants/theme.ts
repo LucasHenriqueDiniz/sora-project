@@ -19,3 +19,5 @@ export const fonts = {
 
 /** From this width on, the screen is treated as a computer's. */
 export const WIDE = 760;
+/** Under this height, as a phone on its side has, there is no room to put things one over the other. */
+export const SHORT = 480;

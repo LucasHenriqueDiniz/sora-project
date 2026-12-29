@@ -20,6 +20,8 @@ export const TYPES: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   gif: "image/gif",
+  mp4: "video/mp4",
+  webm: "video/webm",
   html: "text/html",
   vrm: "model/gltf-binary",
   mp3: "audio/mpeg",
@@ -43,10 +45,12 @@ export function usedFiles(story: Story, library: Library, games: Record<string, 
   const people = new Set(Object.values(story.values).map((value) => value.who));
   for (const [name, { show }] of Object.entries(story.values)) if (show === "item") found.add(library.items[name]);
   for (const scene of Object.values(story.scenes)) {
+    for (const who of (scene.choices ?? []).flatMap((choice) => choice.spot?.who ?? [])) people.add(who);
     for (const step of [...scene.steps, ...(scene.choices ?? []).flatMap((choice) => choice.steps)]) {
       if (step.do === "place") found.add(library.places[step.place]);
       if (step.do === "music") found.add(library.music[step.name]);
       if (step.do === "sound") found.add(library.sounds[step.name]);
+      if (step.do === "play") found.add(library.videos[step.game]);
       if (step.do === "play" && library.games[step.game]) {
         found.add(library.games[step.game]);
         for (const path of artOf(games[library.games[step.game]] ?? "")) found.add(fileAt(library, path));

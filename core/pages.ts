@@ -180,7 +180,7 @@ export function artPage(project: Told, link: Link): Sheet["html"] {
     const faces = all.filter((piece) => piece.path.startsWith(`people/${who}/`));
     return section(`${escape(story.people[who]?.name ?? who)} <code>${escape(who)}</code>${project.library.models[who] ? " <small>has a 3D body</small>" : ""}`, faces.map((piece) => card(piece, personPicture(project, who, last(piece), link), "person")));
   });
-  const names = (["games", "music", "sounds", "voices"] as const).map((folder) => {
+  const names = (["games", "videos", "music", "sounds", "voices"] as const).map((folder) => {
     const pieces = inside(folder).map((piece) => `<li${piece.file ? "" : ' class="missing"'}>${name(piece)} ${caption(piece)}</li>`);
     return pieces.length ? `<section><h2>${humanize(folder)}</h2><ul>${pieces.join("")}</ul></section>` : "";
   });

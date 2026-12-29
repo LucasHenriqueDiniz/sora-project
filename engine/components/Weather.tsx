@@ -1,8 +1,9 @@
 import { LinearGradient } from "expo-linear-gradient";
 import React, { memo, useEffect, useRef } from "react";
-import { Animated, Easing, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, StyleSheet, View } from "react-native";
 import { FALLS, scatter } from "@core/look.ts";
 import type { Weather as Kind } from "@core/types.ts";
+import { useScreen } from "@/lib/screen";
 import { useSettings } from "@/lib/settings";
 
 interface Props {
@@ -30,7 +31,7 @@ const loop = (value: Animated.Value, duration: number, back = false) => {
 };
 
 function Sheet({ kind, depth, moving }: { kind: Exclude<Kind, "fog">; depth: 0 | 1; moving: boolean }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreen();
   const fall = FALLS[kind];
   const down = useRef(new Animated.Value(0)).current;
   const side = useRef(new Animated.Value(depth)).current;

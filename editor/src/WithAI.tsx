@@ -19,6 +19,7 @@ export default function WithAI({ onClose }: { onClose: () => void }) {
         ...DETAILS.flatMap((key) => (answer.settings[key] ? `${key} ${answer.settings[key]}` : [])),
         ...Object.values(answer.settings.people).map((person) => person.name),
         ...Object.keys(answer.settings.values),
+        ...Object.keys(answer.settings.words),
         ...Object.keys(answer.settings.wanted),
       ]
     : [];

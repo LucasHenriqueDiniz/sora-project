@@ -1,7 +1,7 @@
 import { BUILT_IN } from "./games.ts";
 import { MOOD_WORDS, findFace, moodOf } from "./moods.ts";
 import type { Project } from "./project.ts";
-import { isStop } from "./run.ts";
+import { isStop, styled } from "./run.ts";
 import { near, slug, suggest } from "./script.ts";
 import { PLAIN } from "./standin.ts";
 import type { Condition, Problem, Scene, Step, Story, Value } from "./types.ts";
@@ -11,6 +11,7 @@ export function exits(scene: Scene): string[] {
   const later = (steps: Step[]) => steps.flatMap((step) => (step.do === "later" && step.lines !== undefined ? [step.scene] : []));
   return [
     ...(scene.go ?? []).map((go) => go.to),
+    scene.late?.to ?? "",
     ...(scene.choices ?? []).flatMap((choice) => [choice.to, ...later(choice.steps)]),
     ...later(scene.steps),
   ].filter(Boolean);
@@ -32,6 +33,8 @@ export function reachable(story: Story): Set<string> {
 /** More letters than this and the words cover the picture on a phone. */
 const LONG_LINE = 200;
 const LONG_CHOICE = 90;
+/** With less than this, in seconds, nobody gets to read the choices. */
+const SHORT_TIME = 3;
 
 /** Everything wrong with a story, each with the file and the line to fix. */
 export function check({ story, library, marks, lines, problems }: Project): Problem[] {
@@ -62,6 +65,7 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
   if (story.start && !Object.hasOwn(story.scenes, story.start)) settings("start", `The story starts at ${story.start}, which is not a scene. ${suggest(story.start, ids)}`);
   const places = { ...library.places, ...PLAIN };
   const games = { ...library.games, ...BUILT_IN };
+  const explained = Object.keys(story.words ?? {});
   const cover = story.cover && missing("place", "places", story.cover, places);
   if (cover) settings("cover", `The cover is not there. ${cover}`);
   const theme = story.theme && missing("music", "music", story.theme, library.music);
@@ -111,6 +115,7 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
       switch (one.do) {
         case "say":
           text(line, one.text);
+          for (const { word } of styled(one.text, explained)) if (word) used.add(`words/${word}`);
           if (!one.text.trim()) say(line, "This line has no text.");
           if (one.text.length > LONG_LINE) say(line, `This line has ${one.text.length} letters, and covers the picture on a phone. Split it in two.`, "warning");
           somewhere(line);
@@ -124,6 +129,12 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
           if (one.voice) say(line, missing("voice", "voices", one.voice, library.voices));
           break;
         case "play":
+          // A video covers everything, so it can come before any place.
+          if (Object.hasOwn(library.videos, one.game) || wanted.includes(`videos/${one.game}`)) {
+            used.add(`videos/${one.game}`);
+            if (one.value) say(line, `${one.game} is a video, so it gives nothing back. Write only: @play ${one.game}`);
+            break;
+          }
           somewhere(line);
           say(line, missing("game", "games", one.game, games));
           if (one.value) value(line, one.value);
@@ -189,6 +200,10 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
       text(line, choice.text);
       if (!choice.text.trim()) say(line, "This choice has no text.");
       if (choice.spot && !place) say(line, "This choice is a point on a picture, and there is none here. Start the scene with a place, such as @place town-map");
+      for (const who of choice.spot?.who ?? []) {
+        person(line, who);
+        used.add(`people/${who}`);
+      }
       if (choice.text.length > LONG_CHOICE) say(line, `This choice has ${choice.text.length} letters. Make it short, and say the rest in the scene it goes to.`, "warning");
       if (!choice.to) say(line, `“${choice.text}” leads nowhere yet. Say where it goes: * ${choice.text || "Help the cat"} -> a_scene`);
       scenes(line, choice.to);
@@ -196,6 +211,12 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
     });
     if (scene.choices?.length && scene.choices.every((choice) => choice.if)) {
       say(mark?.choices[0], "Every choice here has a condition. If none holds, the story ends. Leave one without.", "warning");
+    }
+    if (scene.late) {
+      const line = mark?.go[0] ?? 1;
+      condition(line, scene.late.if);
+      scenes(line, scene.late.to);
+      if (scene.late.seconds < SHORT_TIME) say(line, `Nobody reads the choices in ${scene.late.seconds} s. Give at least ${SHORT_TIME}.`, "warning");
     }
     scene.go?.forEach((go, index) => {
       condition(mark?.go[index] ?? 1, go.if);
@@ -218,6 +239,9 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
     if (who) used.add(`people/${who}`);
     if (show === "item") used.add(`items/${name}`);
     if (!used.has(name)) settings(name, `The value ${name} is never used.`, "warning");
+  }
+  for (const word of explained) {
+    if (!used.has(`words/${word}`)) settings(word, `Nobody ever says ${word}, from "words".`, "warning");
   }
   for (const path of wanted) {
     if (!used.has(path)) settings(path, `Nothing in the story uses ${path}, from "wanted".`, "warning");

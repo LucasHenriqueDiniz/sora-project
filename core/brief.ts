@@ -31,7 +31,7 @@ export function writeNames(project: Pick<Project, "story" | "library">): string 
     people.length ? `People and their faces:\n${people.join("\n")}` : "People: none",
     `Things the player can carry: ${names("items").join(", ") || "none"}`,
     `Games: ${[`${Object.keys(BUILT_IN).join(", ")} (they come with the engine)`, ...names("games")].join(", ")}`,
-    ...(["music", "sounds", "voices"] as const).map((folder) => `${folder[0].toUpperCase()}${folder.slice(1)}: ${names(folder).join(", ") || "none"}`),
+    ...(["videos", "music", "sounds", "voices"] as const).map((folder) => `${folder[0].toUpperCase()}${folder.slice(1)}: ${names(folder).join(", ") || "none"}`),
   ].join("\n");
 }
 
@@ -85,7 +85,7 @@ export function writeBrief(project: Project, format: string): string {
 
 How to answer:
 - Put the scenes you write or change in one code block, whole, in the format below. A scene with a name that is already there takes its place. Leave out the ones that stay the same.
-- What changes in story.json goes in a second code block, as JSON with only what is new: { "people": {}, "values": {}, "wanted": {} }. The title, the language, the cover or the first scene, in "start", can go in it too.
+- What changes in story.json goes in a second code block, as JSON with only what is new: { "people": {}, "values": {}, "words": {}, "wanted": {} }. The title, the language, the cover or the first scene, in "start", can go in it too.
 - Use the names of art and sound that are there. When the story needs something else, name it and describe it in "wanted". That goes for a game of its own too: someone makes it later.
 - Write in the language of the story.
 
@@ -107,23 +107,25 @@ ${blank ? "No scene is written yet." : scripts.length <= ROOM ? `${fence}\n${scr
 
 export interface Answer {
   scenes: Record<string, Scene>;
-  settings: Partial<Settings> & Required<Pick<Settings, "people" | "values" | "wanted">>;
+  settings: Partial<Settings> & Required<Pick<Settings, (typeof GROUPS)[number]>>;
   problems: Problem[];
 }
 
-/** What an answer can change in story.json, apart from the people, the values and the art. */
+/** The parts of story.json that an answer adds to. */
+export const GROUPS = ["people", "values", "words", "wanted"] as const;
+/** What else it can change there. */
 export const DETAILS = ["title", "author", "language", "start", "cover", "theme"] as const;
 
 /** Finds the scenes and the new names in what an AI answered, with or without code blocks. */
 export function readAnswer(text: string): Answer {
   const blocks = [...text.matchAll(/^[ \t]*(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gm)].map((block) => block[2]);
   const parts = blocks.length ? blocks : [text];
-  const answer: Answer = { scenes: {}, settings: { people: {}, values: {}, wanted: {} }, problems: [] };
+  const answer: Answer = { scenes: {}, settings: { people: {}, values: {}, words: {}, wanted: {} }, problems: [] };
   for (const part of parts) {
     if (part.trimStart().startsWith("{")) {
       try {
         const data = JSON.parse(part) as Partial<Settings>;
-        for (const key of ["people", "values", "wanted"] as const) Object.assign(answer.settings[key], data[key]);
+        for (const key of GROUPS) Object.assign(answer.settings[key], data[key]);
         for (const key of DETAILS) if (typeof data[key] === "string") answer.settings[key] = data[key];
       } catch (error) {
         answer.problems.push({ level: "error", file: "story.json", line: 1, message: `This is not valid JSON: ${(error as Error).message}` });
@@ -165,9 +167,10 @@ export function addAnswer(story: Story, { scenes, settings }: Answer) {
       after = at + 1;
     } else entries.splice(after++, 0, [id, { ...scene, file }]);
   }
-  const { people, values, wanted, ...details } = settings;
+  const { people, values, words, wanted, ...details } = settings;
   Object.assign(story, details, { scenes: Object.fromEntries(entries) });
   Object.assign(story.people, people);
   Object.assign(story.values, values);
+  if (Object.keys(words).length) story.words = { ...story.words, ...words };
   if (Object.keys(wanted).length) story.wanted = { ...story.wanted, ...wanted };
 }

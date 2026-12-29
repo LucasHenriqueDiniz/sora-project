@@ -10,6 +10,7 @@ stories/my-story/
 ├── people/rin/happy.webp     rin happy: Hello!
 ├── items/old_key.webp        a value called old_key, that the player carries
 ├── games/fishing.html        @play fishing
+├── videos/opening.mp4        @play opening
 ├── music/jazzy.mp3           @music jazzy
 ├── sounds/school-bell.mp3    @sound school-bell
 └── voices/hello.mp3          @voice hello
@@ -76,6 +77,18 @@ A scene ends in one of three ways:
 | Ends the story | `@ending "Title" The text under it.` |
 
 Indented under a choice goes what picking it does: `@set`, `@notice`, `@sound` and `@later`. Nothing else, because the scene is over by then.
+
+**When there is no time to think**, say under the choices where the story goes if nobody picks, and after how long. A bar runs out while the player decides.
+
+```
+@place hallway at dark
+
+Someone is coming up the stairs!
+
+* Hide under the bed -> under_the_bed
+* Lock the door -> locked_in
+-> caught after 6s
+```
 
 ## Lines
 
@@ -165,6 +178,8 @@ kai excited: {fish} fish! [if fish >= 2]
 
 Any other is a page in `games/`: see [Making a game](#making-a-game). Until it is there, the player picks the result from a list, so the story can already be played.
 
+**A video**, such as an opening, plays the same way and gives nothing back: `@play opening`, with the file in `videos/opening.mp4`. The player can skip it.
+
 **A question** puts what the player writes in a value that starts as text:
 
 `@ask player_name What is your name?`
@@ -186,10 +201,10 @@ rin: are you awake?
 @place town_map
 
 * School at 22,58 -> school_gate
-* Beach at 80,62 -> beach [if has_bike]
+* Beach at 80,62 with rin -> beach [if has_bike]
 ```
 
-To let the player come and go, end the other scenes with `-> town`. A computer writes the names on the picture. A phone shows the whole picture with a number on each point, and the names in a list under it.
+`with rin` puts her face on the point, for the player to know who is there. To let the player come and go, end the other scenes with `-> town`. A computer writes the names on the picture. A phone shows the whole picture with a number on each point, and the names in a list under it. Where a point leads to another place, the player sees a picture of it before going.
 
 ## Another time
 
@@ -229,6 +244,7 @@ A value stays hidden from the player until it says how to show:
 | `"bar"` | A bar, full at `max`. It never goes past it, nor below zero |
 | `"friend"` | Who it is about, from `who`, and how close they are. It gets warmer at 5 and at 20, and turns cold at -10 |
 | `"item"` | A thing in the bag, once it is `true` or more than zero. Its picture is in `items/`, and `about` says what it is |
+| `"date"` | A page of a calendar. `from` is the day it is at the start, and `@set day +1` is the next one |
 
 They are all in the menu of the game. `"always": true` keeps one on the screen too. `"keep": true` makes a value survive the end of the story, for what only a second time through can open.
 
@@ -243,7 +259,7 @@ They are all in the menu of the game. `"always": true` keeps one on the screen t
   "cover": "street",
   "theme": "jazzy",
   "people": {
-    "rin": { "name": "Rin", "color": "#ff9b73" },
+    "rin": { "name": "Rin", "color": "#ff9b73", "about": "She lives next door and is always late." },
     "me": { "name": "Me", "you": true }
   },
   "values": {
@@ -251,8 +267,12 @@ They are all in the menu of the game. `"always": true` keeps one on the screen t
     "energy": { "start": 5, "show": "bar", "max": 10 },
     "rin_likes": { "start": 0, "show": "friend", "who": "rin" },
     "old_key": { "start": false, "show": "item", "about": "It smells like the sea." },
+    "day": { "start": 1, "show": "date", "from": "2026-07-30", "always": true },
     "player_name": { "start": "Alex" },
     "saved_cat": { "start": false }
+  },
+  "words": {
+    "Night Market": "It opens once a year, and nobody remembers the way back."
   },
   "wanted": {
     "places/street": "A quiet street with a vending machine, seen from the sidewalk",
@@ -267,11 +287,16 @@ They are all in the menu of the game. `"always": true` keeps one on the screen t
 - `cover` is a place and `theme` is a music, both for the title screen. `coverFocus`, from 0 to 1, says which part of the cover a phone keeps in view.
 - `label` is the name of a value for the player. With none, `old_key` reads as "Old key".
 - `you` marks who the player is: their messages go on the other side of a chat, and they [talk without being in the picture](#what-people-feel).
+- `words` says what some words of the story mean. They stand out in a line, and a tap opens them. The menu keeps the ones the player has met, next to the people who have an `about`.
 - `wanted` says what each thing still to make should be. Use the path the file will have, without its ending, or `people/rin` for how she looks in every picture.
+
+## What every game has by itself
+
+None of this needs a word in the script: saving on every line and in 8 places, going back line by line, the list of all that was said, auto and skip, the size and the speed of the text, volumes and mute, the messages, the bag and the notes. From the title, the player opens an **album** with the places, the songs and the endings they found, and the **routes**: the scenes they have been to, drawn as a flow, to go back to any of them.
 
 ## Files
 
-Pictures are `webp`, `png`, `jpg`, `jpeg` or `gif`. Sounds are `mp3`, `ogg`, `wav` or `m4a`.
+Pictures are `webp`, `png`, `jpg`, `jpeg` or `gif`. Sounds are `mp3`, `ogg`, `wav` or `m4a`. Videos are `mp4` or `webm`.
 
 - **Places** fill the screen: 1920×1080 is a good size. A phone standing up shows the middle of it.
 - **People** have a see-through background and no empty border. They stand behind the text, cut at the legs, so the whole body or down to the knees both work. Keep every picture of someone the same size.

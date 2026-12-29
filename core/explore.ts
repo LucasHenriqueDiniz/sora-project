@@ -1,11 +1,11 @@
 import { outcomes, writeOutcome } from "./games.ts";
-import { advance, answer, choose, everyStep, everyTest, openChoices, start, waitingFor } from "./run.ts";
+import { advance, answer, choose, deadline, everyStep, everyTest, openChoices, runOut, start, waitingFor } from "./run.ts";
 import type { Progress, Story, Turn, Value } from "./types.ts";
 
 export interface Route {
   scene: string;
   title: string;
-  /** What to pick, in order: the number of a choice, or what a game gave back, as `fish=3`. */
+  /** What to pick, in order: the number of a choice, `late` for none in time, or what a game gave back, as `fish=3`. */
   picks: string[];
   /** What has to be left from an earlier time through the story. */
   kept: Record<string, Value>;
@@ -24,6 +24,9 @@ export interface Routes {
 
 /** More lines than the whole story and this many again, with nothing to decide, is a story that never ends. */
 const FOREVER = 10_000;
+
+/** What to pick for the time to run out. */
+export const LATE = "late";
 
 /** Plays every choice of a story, and again with what each ending leaves for the next time. */
 export function explore(story: Story, limit = 20000): Routes {
@@ -87,6 +90,7 @@ export function explore(story: Story, limit = 20000): Routes {
     openChoices(story, progress).forEach((choice, index) =>
       queue.push({ progress: note(choose(story, progress, choice)), picks: [...picks, String(index + 1)], kept })
     );
+    if (deadline(story, progress)) queue.push({ progress: note(runOut(story, progress)), picks: [...picks, LATE], kept });
   }
   return routes;
 }

@@ -5,7 +5,8 @@
 A map is a picture of a place with points on it. Pick one.
 
 * Shop at 22,58 -> shop
-* River at 50,38 -> river
+// Whoever is somewhere shows up on the point.
+* River at 50,38 with kai -> river
 * Station at 80,62 -> station
 
 == shop

@@ -61,10 +61,10 @@ function Layer({ scenery: { place, light, weather } }: { scenery: Scenery }) {
   );
 }
 
-/** The picture of a place, or what stands in for it. */
-export function PlacePicture({ name, small }: { name: string; small?: boolean }) {
+/** The picture of a place, or what stands in for it, which can be `small` or have no words on it. */
+export function PlacePicture({ name, as }: { name: string; as?: "small" | "bare" }) {
   const file = placeFile(usePlayer((state) => state.bundle), name);
-  if (file === undefined) return <StandInPlace name={name} as={small ? "small" : undefined} />;
+  if (file === undefined) return <StandInPlace name={name} as={as} />;
   return <Image source={source(file)} style={styles.image} resizeMode="cover" fadeDuration={0} />;
 }
 

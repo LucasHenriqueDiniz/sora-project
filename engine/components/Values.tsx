@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { dayOf } from "@core/run.ts";
 import { humanize } from "@core/script.ts";
 import { tones } from "@core/standin.ts";
 import type { Progress, Value, ValueInfo } from "@core/types.ts";
@@ -17,16 +18,39 @@ const stepOf = (points: number) => (points <= STEPS[0] ? 0 : points < STEPS[1] ?
 const has = (value: Value) => value === true || Number(value) > 0;
 const nameOf = (name: string, info: ValueInfo) => info.label ?? humanize(name);
 
-/** The values the story wants the player to see: money, friendships, bars and plain numbers. */
+/** Writes a day in the language of the story. Many of them start it with a small letter, and here it stands alone. */
+function useDay() {
+  const language = usePlayer((state) => state.bundle.story.language) ?? "en";
+  return (day: Date, how: Intl.DateTimeFormatOptions) => {
+    const text = day.toLocaleDateString(language, { ...how, timeZone: "UTC" }).replace(/\.$/, "");
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
+}
+
+/** The values the story wants the player to see: the day, money, friendships, bars and plain numbers. */
 export default function Values({ progress }: { progress: Progress }) {
   const { story, library } = usePlayer((state) => state.bundle);
   const words = useWords();
+  const say = useDay();
   return (
     <View style={styles.list}>
       {Object.entries(story.values).map(([name, info]) => {
         const value = progress.values[name] ?? info.start;
         // Nobody shows up here before the story does something with them.
         if (!info.show || info.show === "item" || (info.show === "friend" && value === info.start)) return null;
+        if (info.show === "date") {
+          const day = dayOf(info, value);
+          return (
+            <View key={name} style={styles.row}>
+              <View style={styles.leaf}>
+                <Text style={styles.month}>{say(day, { month: "short" }).toUpperCase()}</Text>
+                <Text style={styles.day}>{day.getUTCDate()}</Text>
+              </View>
+              <Text style={styles.name}>{say(day, { weekday: "long" })}</Text>
+              {info.label && <Text style={styles.mood}>{info.label}</Text>}
+            </View>
+          );
+        }
         if (info.show === "friend") {
           const step = stepOf(Number(value));
           return (
@@ -79,12 +103,21 @@ function Bar({ value, max, width }: { value: number; max: number; width: number 
 /** What the story keeps in sight all the time, at the top of the screen. */
 export function InSight({ progress }: { progress: Progress }) {
   const { story } = usePlayer((state) => state.bundle);
+  const say = useDay();
   const shown = Object.entries(story.values).filter(([name, info]) => info.always && (info.show !== "item" || has(progress.values[name] ?? info.start)));
   if (!shown.length) return null;
   return (
     <View style={styles.sight} pointerEvents="none">
       {shown.map(([name, info]) => {
         const value = progress.values[name] ?? info.start;
+        if (info.show === "date") {
+          return (
+            <View key={name} style={styles.chip}>
+              <Ionicons name="calendar" size={16} color={colors.coral} />
+              <Text style={styles.chipName}>{say(dayOf(info, value), { weekday: "short", day: "numeric", month: "short" })}</Text>
+            </View>
+          );
+        }
         return (
           <View key={name} style={styles.chip}>
             {info.show === "friend" && <Head who={info.who ?? ""} size={24} />}
@@ -155,6 +188,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 8, paddingRight: 16, borderRadius: 18, backgroundColor: colors.dusk },
   barRow: { flexDirection: "column", alignItems: "flex-start", gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.sky, alignItems: "center", justifyContent: "center" },
+  leaf: { width: 44, borderRadius: 10, overflow: "hidden", backgroundColor: colors.cream },
+  month: { fontFamily: fonts.strong, fontSize: 11, lineHeight: 17, color: colors.ink, textAlign: "center", backgroundColor: colors.coral },
+  day: { fontFamily: fonts.strong, fontSize: 19, lineHeight: 27, color: colors.ink, textAlign: "center" },
   name: { fontFamily: fonts.strong, fontSize: 16, color: colors.cream, flex: 1 },
   value: { fontFamily: fonts.strong, fontSize: 18, color: colors.sky },
   mood: { fontFamily: fonts.text, fontSize: 14, color: colors.sky },

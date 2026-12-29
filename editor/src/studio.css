@@ -186,6 +186,11 @@ i {
   width: 76px;
   flex: none;
 }
+.studio input[type="date"] {
+  width: auto;
+  flex: none;
+  color-scheme: dark;
+}
 .studio textarea {
   resize: none;
   display: block;
@@ -1573,7 +1578,7 @@ i {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 14px;
 }
-.studio .gallery img {
+.studio .gallery :is(img, video) {
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
@@ -1629,7 +1634,7 @@ i {
   aspect-ratio: 1;
   object-fit: contain;
 }
-.studio figure.missing img {
+.studio figure.missing :is(img, .gallery-icon) {
   outline: 2px dashed var(--coral);
   outline-offset: -2px;
 }
@@ -1689,6 +1694,11 @@ i {
 .studio .person-head > input:not([type="color"]) {
   width: 170px;
   font: 500 17px KiwiMaru, serif;
+}
+.studio .person-about {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
 }
 .studio .faces {
   display: flex;

@@ -141,6 +141,9 @@ export function setExit(scene: Scene, to: string, key = "") {
   if (kind === "choice") {
     const choice = scene.choices?.[index];
     if (choice) choice.to = to;
+  } else if (kind === "late") {
+    if (to && scene.late) scene.late.to = to;
+    else delete scene.late;
   } else if (kind === "later") {
     const steps = at.length > 1 ? scene.choices?.[index]?.steps : scene.steps;
     const step = steps?.[Number(at[at.length - 1])];

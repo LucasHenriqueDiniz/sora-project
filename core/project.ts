@@ -17,6 +17,7 @@ export interface Project {
 
 export const PICTURES = ["webp", "png", "jpg", "jpeg", "gif"];
 export const SOUNDS = ["mp3", "ogg", "wav", "m4a"];
+export const VIDEOS = ["mp4", "webm"];
 export const MODELS = ["vrm"];
 export const FILE_ID = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
@@ -26,12 +27,13 @@ export const FOLDERS = {
   people: { kinds: [...PICTURES, ...MODELS], example: "people/rin/happy.webp" },
   items: { kinds: PICTURES, example: "items/old_key.webp" },
   games: { kinds: ["html"], example: "games/fishing.html" },
+  videos: { kinds: VIDEOS, example: "videos/opening.mp4" },
   music: { kinds: SOUNDS, example: "music/jazzy.mp3" },
   sounds: { kinds: SOUNDS, example: "sounds/door-close.mp3" },
   voices: { kinds: SOUNDS, example: "voices/hello.mp3" },
 } as const;
 
-export const emptyLibrary = (): Library => ({ places: {}, people: {}, models: {}, moving: {}, items: {}, games: {}, music: {}, sounds: {}, voices: {} });
+export const emptyLibrary = (): Library => ({ places: {}, people: {}, models: {}, moving: {}, items: {}, games: {}, videos: {}, music: {}, sounds: {}, voices: {} });
 
 /** `texts` has story.json and the scripts. `files` has the paths of everything in the folder. */
 export function readProject(texts: Record<string, string>, files: string[]): Project {
@@ -76,9 +78,9 @@ export function writeProject(story: Story): Record<string, string> {
 
 /** What story.json can have, to notice what is written in another way. */
 const KEYS = {
-  story: ["title", "author", "language", "start", "cover", "coverFocus", "theme", "people", "values", "wanted", "credits"],
-  person: ["name", "color", "you"],
-  value: ["start", "label", "about", "unit", "show", "who", "max", "always", "keep"],
+  story: ["title", "author", "language", "start", "cover", "coverFocus", "theme", "people", "values", "words", "wanted", "credits"],
+  person: ["name", "color", "you", "about"],
+  value: ["start", "label", "about", "unit", "show", "who", "max", "from", "always", "keep"],
 };
 const isObject = (data: unknown): data is Record<string, unknown> => typeof data === "object" && data !== null && !Array.isArray(data);
 
@@ -136,13 +138,19 @@ function readSettings(raw: string | undefined, lineOf: (name: string) => number,
       fail(`${name} needs a "start", such as { "start": 0 }`, line);
       return false;
     }
-    const { show, who, max } = info;
+    const { show, who, max, from } = info;
     if (show !== undefined && !(SHOWS as readonly unknown[]).includes(show)) fail(`"show" of ${name} can be ${SHOWS.join(", ")}.`, line);
     else if (show && kind !== "number" && !(show === "item" && kind === "boolean")) fail(`${name} shows as ${show}, so it has to start as a number${show === "item" ? ", or as false" : ""}.`, line);
     if (show === "bar" && !(Number(max) > 0)) fail(`${name} is a bar, so it needs a "max": the number where it is full.`, line);
     if (show === "friend" && !Object.hasOwn(people, String(who))) fail(`${name} is a friendship, so it needs a "who": one of the names in "people".`, line);
+    if (show === "date" && !/^\d{4}-\d\d-\d\d$/.test(String(from))) fail(`${name} is a date, so it needs a "from": the day it is at the start, such as "2026-07-30".`, line);
     if (info.always && !show) fail(`${name} is always on screen, so it needs a "show": ${SHOWS.join(", ")}.`, line);
     return true;
+  });
+  const words = group<string>("words", '{ "VRM": "What it means" }', (word, about, line) => {
+    const right = Boolean(word.trim()) && typeof about === "string";
+    if (!right) fail('Write "words" like this: { "VRM": "What it means" }', line);
+    return right;
   });
   const wanted = group<string>("wanted", '{ "places/street": "A quiet street at dawn" }', (path, about, line) => {
     const right = WANTED.test(path) && typeof about === "string";
@@ -159,12 +167,13 @@ function readSettings(raw: string | undefined, lineOf: (name: string) => number,
     start: typeof data.start === "string" ? data.start : blank.start,
     people,
     values,
+    ...(data.words !== undefined && { words }),
     ...(data.wanted !== undefined && { wanted }),
     ...(data.credits !== undefined && { credits }),
   };
 }
 
-const WANTED = /^((places|items|games|music|sounds|voices)\/[A-Za-z][\w-]*|people\/[A-Za-z][\w-]*(\/[A-Za-z][\w-]*)?)$/;
+const WANTED = /^((places|items|games|videos|music|sounds|voices)\/[A-Za-z][\w-]*|people\/[A-Za-z][\w-]*(\/[A-Za-z][\w-]*)?)$/;
 
 const lineAt = (text: string, position: number) => text.slice(0, position).split("\n").length;
 

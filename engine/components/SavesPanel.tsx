@@ -71,7 +71,7 @@ function Slot({ name, save, onPress }: { name: string; save: Save | null; onPres
       }}
       style={(state) => [styles.slot, (state.pressed || (state as { hovered?: boolean }).hovered) && styles.active, !save && styles.empty]}
     >
-      <View style={styles.picture}>{place && <PlacePicture name={place} small />}</View>
+      <View style={styles.picture}>{place && <PlacePicture name={place} as="small" />}</View>
       <View style={styles.words}>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.line} numberOfLines={2}>

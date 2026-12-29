@@ -1,4 +1,5 @@
-import { advance, answer, choose, currentLine, fill, openChoices, plain, start, waitingFor } from "./run.ts";
+import { LATE } from "./explore.ts";
+import { advance, answer, choose, currentLine, deadline, fill, openChoices, plain, runOut, start, waitingFor } from "./run.ts";
 import { humanize } from "./script.ts";
 import type { Progress, Stage, Story, Turn, Value } from "./types.ts";
 
@@ -6,7 +7,7 @@ export interface Way {
   scene?: string;
   step?: number;
   values?: Record<string, Value>;
-  /** The number of a choice, or what a game or the player gives back: `fish=3`. */
+  /** The number of a choice, `late` for none in time, or what a game or the player gives back: `fish=3`. */
   picks?: string[];
 }
 
@@ -57,8 +58,15 @@ export function tell(story: Story, { scene, step = 0, values = {}, picks = [] }:
       continue;
     }
     choices.forEach((choice, index) => told.push(`  ${index + 1}. ${fill(choice.text, progress.values)}`));
+    const late = deadline(story, progress);
+    if (late) told.push(`  (${late.seconds} s to choose. After that, --pick ${LATE})`);
     const pick = left.shift();
     if (pick === undefined) return [...told, "", `Waiting for a choice. Go on with --pick ${[...picks, 1].join(",")}`, `  ${writeValues(progress.values)}`];
+    if (pick === LATE && late) {
+      told.push(`  > ${pick}`);
+      turn = runOut(story, progress);
+      continue;
+    }
     const choice = choices[Number(pick) - 1];
     if (!choice) throw new Error(`There is no choice ${pick} in ${progress.scene}. It has ${choices.length}.`);
     told.push(`  > ${pick}`);

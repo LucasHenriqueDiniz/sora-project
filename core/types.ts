@@ -63,8 +63,8 @@ export type Step =
 export interface Choice extends Common {
   text: string;
   to: string;
-  /** A point on the picture of the place, in percent from its left and top. That is what makes a map. */
-  spot?: { x: number; y: number };
+  /** A point on the picture of the place, in percent from its left and top. That is what makes a map. `who` is there. */
+  spot?: { x: number; y: number; who?: string[] };
   /** What picking it does. Only steps with nothing to show: set, notice, sound, later, note. */
   steps: Step[];
 }
@@ -72,6 +72,11 @@ export interface Choice extends Common {
 /** Where a scene goes. The first one that holds wins. */
 export interface Go extends Common {
   to: string;
+}
+
+/** Where a scene goes when nobody picks in time. */
+export interface Late extends Go {
+  seconds: number;
 }
 
 export interface Ending {
@@ -95,6 +100,7 @@ export interface Scene {
   timeline?: string;
   steps: Step[];
   choices?: Choice[];
+  late?: Late;
   go?: Go[];
   ending?: Ending;
 }
@@ -104,9 +110,11 @@ export interface Person {
   color?: string;
   /** The player. Their messages go on the other side of a chat. */
   you?: boolean;
+  /** Who they are, for the notes the player can open. */
+  about?: string;
 }
 
-export const SHOWS = ["money", "friend", "number", "bar", "item"] as const;
+export const SHOWS = ["money", "friend", "number", "bar", "item", "date"] as const;
 export type Show = (typeof SHOWS)[number];
 
 export interface ValueInfo {
@@ -122,6 +130,8 @@ export interface ValueInfo {
   who?: string;
   /** For a bar: where it is full. It never goes past this, nor below zero. */
   max?: number;
+  /** For a date: the day it is at the start, as `2026-07-30`. Each one more is a day later. */
+  from?: string;
   /** Stays on the screen during the story, and not only in the menu. */
   always?: boolean;
   /** Survives the end of the story, for what only a second time through can open. */
@@ -144,6 +154,8 @@ export interface Settings {
   theme?: string;
   people: Record<string, Person>;
   values: Record<string, ValueInfo>;
+  /** What some words mean. In a line, the player can tap them to know. */
+  words?: Record<string, string>;
   /**
    * What each thing that still has to be made should be, for whoever makes it.
    * By the path the file will have, without its ending: `places/street`, `people/rin`, `people/rin/happy`.
@@ -168,6 +180,8 @@ export interface Library {
   moving: Record<string, { talk?: string; blink?: string }>;
   items: Record<string, string>;
   games: Record<string, string>;
+  /** An opening, a scene in motion. The script plays one the way it plays a game. */
+  videos: Record<string, string>;
   music: Record<string, string>;
   sounds: Record<string, string>;
   voices: Record<string, string>;

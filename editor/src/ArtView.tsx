@@ -8,9 +8,9 @@ import { FOLDERS } from "@core/project.ts";
 import { everyStep } from "@core/run.ts";
 import { humanize, slug } from "@core/script.ts";
 import type { Person, Story } from "@core/types.ts";
-import { faceUrl, itemUrl, listen, placeUrl } from "./art";
+import { addressOf, faceUrl, itemUrl, listen, placeUrl } from "./art";
 import { freeName, useStudio } from "./store";
-import { NewPerson, NewThing, TextInput } from "./ui";
+import { Field, NewPerson, NewThing, TextInput } from "./ui";
 
 const kindOf = (name: string) => name.split(".").pop()!.toLowerCase();
 const lastOf = (path: string) => path.split("/").pop()!;
@@ -21,7 +21,7 @@ const accept = (kinds: readonly string[]) => kinds.map((kind) => `.${kind}`).joi
 export default function ArtView() {
   const { project, say } = useStudio();
   const { story, library } = project;
-  const [making, setMaking] = useState<"people" | "places" | "games" | null>(null);
+  const [making, setMaking] = useState<"people" | "places" | "games" | "videos" | null>(null);
   const all = listArt(project);
   const inside = (folder: Folder) => all.filter((piece) => piece.folder === folder);
   const missing = all.filter((piece) => !piece.file && !piece.spare);
@@ -98,6 +98,22 @@ export default function ArtView() {
         </ul>
       </Section>
 
+      <Section title="Videos" add={<><AddFiles folder="videos" label="Videos" /> <AddNew label="Only a name" onClick={() => setMaking("videos")} /></>} hint="An opening, or a scene in motion. The story plays one the way it plays a game, and the player can skip it.">
+        <div className="gallery places">
+          {inside("videos").map((piece) => (
+            <figure key={piece.path} className={piece.file ? "" : "missing"}>
+              {piece.file ? <video src={addressOf(piece.file)} controls preload="metadata" /> : <span className="gallery-icon">▶</span>}
+              <figcaption>
+                <b>{humanize(lastOf(piece.path))}</b>
+                <Status piece={piece} />
+                {!piece.file && <Wanted path={piece.path} label={`What ${humanize(lastOf(piece.path))} should look like`} keep={!piece.uses} />}
+                {!piece.file && <AddFile piece={piece} />}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </Section>
+
       <div className="sound-columns">
         {(["music", "sounds", "voices"] as const).map((folder) => (
           <Section key={folder} title={humanize(folder)} add={<AddFiles folder={folder} label={humanize(folder)} />}>
@@ -123,6 +139,7 @@ export default function ArtView() {
 
       {making === "people" && <NewPerson onClose={() => setMaking(null)} />}
       {making === "places" && <NewThing folder="places" title="New place" example="School gate" onMade={() => {}} onClose={() => setMaking(null)} />}
+      {making === "videos" && <NewThing folder="videos" title="New video" example="Opening" onMade={() => {}} onClose={() => setMaking(null)} />}
       {making === "games" && <NewThing folder="games" title="New game" example="Fishing" onMade={() => {}} onClose={() => setMaking(null)} />}
     </main>
   );
@@ -201,6 +218,7 @@ function PersonCard({ who, pieces }: { who: string; pieces: Piece[] }) {
     edit((draft) => {
       const next = { ...person, ...part };
       if (!next.you) delete next.you;
+      if (!next.about) delete next.about;
       draft.people[who] = next;
     }, key && `person-${who}-${key}`);
 
@@ -225,7 +243,16 @@ function PersonCard({ who, pieces }: { who: string; pieces: Piece[] }) {
           </button>
         )}
       </div>
-      {!person.you && <Wanted path={`people/${who}`} label={`How ${person.name} looks`} />}
+      <div className="person-about">
+        {!person.you && (
+          <Field label="What they look like, for whoever draws them">
+            <Wanted path={`people/${who}`} label={`How ${person.name} looks`} />
+          </Field>
+        )}
+        <Field label="Who they are, for the notes of the player">
+          <TextInput aria-label={`Who ${person.name} is`} value={person.about ?? ""} onChange={(event) => change({ about: event.target.value }, "about")} />
+        </Field>
+      </div>
       {body && <p className="hint">Has a 3D body, so every feeling makes its own face. No picture is needed.</p>}
       <div className="faces">
         {(pieces.length || person.you ? pieces : [{ folder: "people", path: `people/${who}/neutral`, uses: 0 } as Piece]).map((piece) => (

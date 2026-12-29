@@ -333,6 +333,7 @@ export const useStudio = create<Studio>((set, get) => {
         delete draft.scenes[id];
         for (const other of Object.values(draft.scenes)) {
           if (other.go) other.go = other.go.filter((go) => go.to !== id);
+          if (other.late?.to === id) delete other.late;
           // A choice keeps its text and shows up as a problem until it gets a new scene.
           other.choices?.forEach((choice) => {
             if (choice.to === id) choice.to = "";
@@ -351,8 +352,7 @@ export const useStudio = create<Studio>((set, get) => {
         draft.scenes = Object.fromEntries(Object.entries(draft.scenes).map(([one, scene]) => [one === id ? to : one, scene]));
         if (draft.start === id) draft.start = to;
         for (const scene of Object.values(draft.scenes)) {
-          scene.go?.forEach((go) => go.to === id && (go.to = to));
-          scene.choices?.forEach((choice) => choice.to === id && (choice.to = to));
+          for (const way of [...(scene.go ?? []), ...(scene.choices ?? []), ...(scene.late ? [scene.late] : [])]) if (way.to === id) way.to = to;
           [...scene.steps, ...(scene.choices ?? []).flatMap((choice) => choice.steps)].forEach((step) => step.do === "later" && step.scene === id && (step.scene = to));
         }
       });

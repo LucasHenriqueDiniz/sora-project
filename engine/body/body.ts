@@ -138,7 +138,9 @@ const open: OpenBody = async (address) => {
   const fit = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height) return;
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    // The engine draws everything bigger on a big screen, and that has to be as sharp.
+    const drawn = canvas.getBoundingClientRect().height / height || 1;
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio * Math.max(1, drawn)));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();

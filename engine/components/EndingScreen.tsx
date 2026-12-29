@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fill } from "@core/run.ts";
@@ -7,6 +7,7 @@ import { colors, fonts } from "@/constants/theme";
 import { playMusic } from "@/lib/audio";
 import { usePlayer } from "@/lib/player";
 import { useWords } from "@/lib/words";
+import Album from "./Album";
 import Backdrop from "./Backdrop";
 import Button from "./Button";
 import Values from "./Values";
@@ -18,6 +19,7 @@ export default function EndingScreen({ progress }: { progress: Progress }) {
   const insets = useSafeAreaInsets();
   const words = useWords();
   const show = useRef(new Animated.Value(0)).current;
+  const [album, setAlbum] = useState(false);
 
   useEffect(() => {
     playMusic(undefined);
@@ -41,11 +43,13 @@ export default function EndingScreen({ progress }: { progress: Progress }) {
             {total > 1 && <Text style={styles.count}>{words.endingsCount(endings.length, total)}</Text>}
             <View style={styles.actions}>
               <Button main label={words.playAgain} icon="refresh" onPress={() => begin()} />
+              <Button label={words.album} icon="images-outline" onPress={() => setAlbum(true)} />
               <Button label={words.toTitle} icon="exit-outline" onPress={toTitle} />
             </View>
           </View>
         </ScrollView>
       </Animated.View>
+      {album && <Album onClose={() => setAlbum(false)} />}
     </View>
   );
 }
