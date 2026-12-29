@@ -34,3 +34,7 @@ yarn-error.*
 
 # typescript
 *.tsbuildinfo
+
+# Made by `npx expo prebuild`
+/android/
+/ios/
