@@ -83,7 +83,7 @@ node sora.ts flow my-story --png out/flow.png      # the whole story in pictures
 ## What is missing
 
 - A story is in one language. To translate it, copy its folder.
-- There is no shop, crafting or dressing up ready to use. The first two can be made with choices and values, and any of them with a minigame of your own.
+- There is no screen of its own for a shop, for crafting or for dressing up. The guide [has recipes](docs/SCRIPT.md#recipes) that make them out of choices and values.
 - On a phone app, people in 3D show as pictures.
 - The Android app was only tried on one phone, with Android 10. iOS shares the code of the game, and was never tried.
 - The desktop app was only tried on Windows, and has no installer to download.

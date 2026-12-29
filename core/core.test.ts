@@ -788,6 +788,20 @@ Open.`);
   assert.deepEqual([home.ending, home.go], [undefined, [{ to: "b" }]]);
 });
 
+test("the check knows when a scene may end by accident, and when it cannot", () => {
+  const values = { coins: { start: 3 }, seen: { start: false }, name: { start: "" }, energy: { start: 2, show: "bar" as const, max: 5 } };
+  const warned = (ways: string) =>
+    check(read(`== here\nWhere to?\n${ways}\n\n== there\n@ending "There"`, { start: "here", values })).flatMap(({ message }) => /^With (.*?), (?:none|the story)/.exec(message)?.[1] ?? []);
+  assert.deepEqual(warned("* Buy -> there [if coins >= 2]"), ["coins = 1"]);
+  assert.deepEqual(warned("* Buy -> there [if coins >= 2]\n* Look -> there [if not seen]"), ["coins = 1, seen = true"]);
+  assert.deepEqual(warned("-> there [if coins > 2]\n-> here [if coins < 2]"), ["coins = 2"]);
+  assert.deepEqual(warned("-> there [if name == \"Rin\"]"), ['name = ""']);
+  // One of these always holds.
+  assert.deepEqual(warned("* Buy -> there [if coins >= 2]\n* Leave -> there"), []);
+  assert.deepEqual(warned("* Look -> there [if not seen]\n* Again -> there [if seen]"), []);
+  assert.deepEqual(warned("-> there [if energy > 0]\n-> here [if energy == 0]"), []);
+});
+
 test("the ways out of a scene read like a sentence, and the only one says nothing", () => {
   const { fork, cat } = one(`== fork
 -> cat [if saved_cat]

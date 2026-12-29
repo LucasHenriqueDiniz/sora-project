@@ -1,7 +1,7 @@
 import { BUILT_IN } from "./games.ts";
 import { MOOD_WORDS, findFace, moodOf } from "./moods.ts";
 import type { Project } from "./project.ts";
-import { isStop, styled } from "./run.ts";
+import { holds, isStop, styled } from "./run.ts";
 import { near, slug, suggest } from "./script.ts";
 import { PLAIN } from "./standin.ts";
 import type { Condition, Problem, Scene, Step, Story, Value } from "./types.ts";
@@ -28,6 +28,31 @@ export function reachable(story: Story): Set<string> {
     queue.push(...exits(story.scenes[id]));
   }
   return reached;
+}
+
+/** More cases than this, and it does not try them all. */
+const MANY_CASES = 5000;
+
+/**
+ * A case where none of the conditions holds, such as "coins = 1", or nothing when one always does.
+ * All there is to try is around the numbers and the words that they compare with.
+ */
+function gap(conditions: Condition[], story: Story): string | undefined {
+  const tries = new Map<string, Set<Value>>();
+  for (const { name, value } of conditions.flat()) {
+    const { show, max = Infinity } = story.values[name] ?? {};
+    const around = typeof value === "number" ? [value - 1, value, value + 1] : typeof value === "string" ? ["", value] : [true, false];
+    // A bar never goes past its ends.
+    const possible = show === "bar" ? around.filter((one) => Number(one) >= 0 && Number(one) <= max) : around;
+    tries.set(name, new Set([...(tries.get(name) ?? []), ...possible]));
+  }
+  let cases: Record<string, Value>[] = [{}];
+  for (const [name, some] of tries) {
+    cases = cases.flatMap((one) => [...some].map((value) => ({ ...one, [name]: value })));
+    if (cases.length > MANY_CASES) return "some of the values";
+  }
+  const open = cases.find((values) => !conditions.some((condition) => holds(condition, values)));
+  return open && Object.entries(open).map(([name, value]) => `${name} = ${value === "" ? '""' : value}`).join(", ");
 }
 
 /** More letters than this and the words cover the picture on a phone. */
@@ -209,9 +234,8 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
       scenes(line, choice.to);
       choice.steps.forEach((one) => step(one, line));
     });
-    if (scene.choices?.length && scene.choices.every((choice) => choice.if)) {
-      say(mark?.choices[0], "Every choice here has a condition. If none holds, the story ends. Leave one without.", "warning");
-    }
+    const alone = scene.choices?.length && gap(scene.choices.map((choice) => choice.if ?? []), story);
+    if (alone) say(mark?.choices[0], `With ${alone}, none of these choices shows up and the story ends here. Leave one without a condition.`, "warning");
     if (scene.late) {
       const line = mark?.go[0] ?? 1;
       condition(line, scene.late.if);
@@ -222,9 +246,8 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
       condition(mark?.go[index] ?? 1, go.if);
       scenes(mark?.go[index] ?? 1, go.to);
     });
-    if (scene.go?.length && scene.go.every((go) => go.if)) {
-      say(mark?.go[0], "Every exit here has a condition. If none holds, the story ends. Add one without.", "warning");
-    }
+    const stuck = scene.go?.length && gap(scene.go.map((go) => go.if ?? []), story);
+    if (stuck) say(mark?.go[0], `With ${stuck}, the story goes nowhere and ends here. Add an exit without a condition.`, "warning");
     const unused = scene.go?.findIndex((go, index) => !go.if && index < scene.go!.length - 1) ?? -1;
     if (unused >= 0) say(mark?.go[unused + 1], "This exit is never taken: the one above has no condition.", "warning");
 

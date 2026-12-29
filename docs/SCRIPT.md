@@ -248,6 +248,46 @@ A value stays hidden from the player until it says how to show:
 
 They are all in the menu of the game. `"always": true` keeps one on the screen too. `"keep": true` makes a value survive the end of the story, for what only a second time through can open.
 
+## Recipes
+
+Most of what other games call a system is a value, a choice with a price, and a scene that comes back to itself.
+
+```
+// A shop. What was bought is not for sale any more.
+== shop
+@place shop
+You have ¥{money}.
+
+* Umbrella, ¥500 -> shop [if money >= 500 and not umbrella]
+    @set money -500
+    @set umbrella = true
+* Leave -> town
+
+// Making one thing out of others.
+== workshop
+@place workshop
+You have {wood} pieces of wood and {rope} of rope.
+
+* A fishing rod: 2 wood, 1 rope -> workshop [if wood >= 2 and rope >= 1]
+    @set wood -2
+    @set rope -1
+    @set rod = true
+* Leave -> town
+
+// A room to look into. Each thing seen leaves the picture, and the two together open the last one.
+== bedroom
+@place bedroom
+Something here is out of place.
+
+* Drawer at 30,60 -> drawer [if not saw_drawer]
+* Window at 70,30 -> window [if not saw_window]
+* I know who did it at 50,88 -> accuse [if saw_drawer and saw_window]
+```
+
+- **A medal** is a value shown as `item`, with `keep`: once won, it is in the bag for good.
+- **Other clothes** are one more picture, `@show rin uniform`. When she has feelings in them, they are one more person with the same name: `"rin_uniform": { "name": "Rin" }`.
+- **A day with parts** is the same town in another light: `@place town_map at night [if tired]`, right after the one without a condition.
+
 ## story.json
 
 ```json
