@@ -6,7 +6,7 @@ import { PLAIN, tones } from "@core/standin.ts";
 import { colors, fonts } from "@/constants/theme";
 import { usePlayer } from "@/lib/player";
 
-/** What stands in for a picture nobody made yet. core/standin.ts draws the same for the board and the editor. */
+/** What stands in for a picture nobody made yet. core/standin.ts draws the same for the flow and the editor. */
 
 interface PlaceProps {
   name: string;

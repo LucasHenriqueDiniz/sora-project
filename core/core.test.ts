@@ -788,6 +788,21 @@ Open.`);
   assert.deepEqual([home.ending, home.go], [undefined, [{ to: "b" }]]);
 });
 
+test("the ways out of a scene read like a sentence, and the only one says nothing", () => {
+  const { fork, cat } = one(`== fork
+-> cat [if saved_cat]
+-> home
+
+== cat
+Meow.
+-> home
+
+== home
+@ending "Home"`).story.scenes;
+  assert.deepEqual(exitsOf(fork).map(({ text }) => text), ["If saved cat", "Otherwise"]);
+  assert.deepEqual(exitsOf(cat), [{ key: "go-0", to: "home", if: undefined }]);
+});
+
 test("a story lies down as a flow, with arrows ahead and names for the way back", () => {
   const { story } = one(`== map
 Where to?

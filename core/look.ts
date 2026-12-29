@@ -1,7 +1,7 @@
 import type { Light, Weather } from "./types.ts";
 
 /**
- * How the light and the weather look. The engine, the editor and the board all draw them
+ * How the light and the weather look. The engine, the editor and the flow all draw them
  * from here. One picture of a street is then a morning, a sunset and a rainy night.
  */
 

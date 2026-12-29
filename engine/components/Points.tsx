@@ -52,9 +52,9 @@ export default function Points({ stage, choices, progress, open, named, room, on
 
   return (
     <>
-      {!covers && <View style={[StyleSheet.absoluteFill, styles.behind]} pointerEvents="none" />}
+      {!covers && <View style={[StyleSheet.absoluteFill, styles.behind, file === undefined && styles.wordless]} pointerEvents="none" />}
       <View style={[styles.picture, !covers && styles.framed, size, { left, top }]} pointerEvents="box-none">
-        {stage.place && !covers && <PlacePicture name={stage.place} />}
+        {stage.place && !covers && <PlacePicture name={stage.place} as="small" />}
         {stage.light && !covers && <Tint light={stage.light} on="place" />}
         {stage.weather && !covers && <Weather kind={stage.weather} />}
       </View>
@@ -116,6 +116,8 @@ function Ahead({ place, x, y, width, height }: { place: string; x: number; y: nu
 
 const styles = StyleSheet.create({
   behind: { backgroundColor: "rgba(23, 18, 43, 0.72)" },
+  // What stands in for a picture has words on it, and they are not to be read twice.
+  wordless: { backgroundColor: colors.ink },
   picture: { position: "absolute", overflow: "hidden" },
   framed: { borderRadius: 14 },
   point: { position: "absolute", alignItems: "center", justifyContent: "center", backgroundColor: colors.cream, borderWidth: 3, borderColor: colors.coral, zIndex: 3, transform: [{ translateX: "-50%" }, { translateY: "-50%" }] },
