@@ -37,7 +37,7 @@ const CLOSE = 1.35;
 
 /** Plays the scene the story is at. */
 export default function Stage({ progress }: { progress: Progress }) {
-  const { bundle, cues, playing, fresh, again, next, back, choose, play } = usePlayer();
+  const { bundle, cues, turn, playing, fresh, again, next, back, choose, play } = usePlayer();
   const { textSpeed, textSize, skipUnread, motion } = useSettings();
   const words = useWords();
   const { story, library, files } = bundle;
@@ -246,7 +246,7 @@ export default function Stage({ progress }: { progress: Progress }) {
                 </View>
               )}
               <View style={styles.box}>
-                <Typewriter key={`${progress.scene}:${progress.step}`} text={text} speed={textSpeed} size={textSize} done={done} onDone={() => setTyped(progress)} />
+                <Typewriter key={turn} text={text} speed={textSpeed} size={textSize} done={done} onDone={() => setTyped(progress)} />
               </View>
               {done && !choosing && <NextMark />}
             </View>
@@ -264,8 +264,8 @@ export default function Stage({ progress }: { progress: Progress }) {
       {!hidden && <MuteButton style={[styles.corner, corner, { left: wide ? 24 : 14 }]} />}
       {!hidden && <RoundButton icon={phone ? "phone-portrait-outline" : "menu"} label={phone ? words.phone : words.menu} onPress={() => setSheet("phone")} style={[styles.corner, corner, { right: wide ? 24 : 14 }]} />}
 
-      {stop?.do === "ask" && <Question key={progress.step} ask={stop} progress={progress} />}
-      {stop?.do === "play" && <Game key={progress.step} play={stop} progress={progress} top={corner.top} />}
+      {stop?.do === "ask" && <Question key={turn} ask={stop} progress={progress} />}
+      {stop?.do === "play" && <Game key={turn} play={stop} progress={progress} top={corner.top} />}
       {sheet === "phone" && <PhoneMenu phone={phone} onClose={() => setSheet(null)} />}
       {sheet === "log" && <LogPanel onClose={() => setSheet(null)} />}
       {sheet === "save" && <SavesPanel mode="save" onClose={() => setSheet(null)} />}

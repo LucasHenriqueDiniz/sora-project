@@ -13,7 +13,7 @@ import { feelingsOf, sameFeeling } from "./feelings";
 import { AddStep, modeOf, setMode, StepFields } from "./Inspector";
 import { Moment, momentAt } from "./Moment";
 import { useStudio } from "./store";
-import { PersonPick, Pick, PlacePick, sceneOptions, SoundPick, TextArea, TextInput } from "./ui";
+import { PersonPick, Pick, PlacePick, sceneOptions, SoundPick, TextArea, TextInput, useKeys } from "./ui";
 
 /** Where a scene is directed: point at someone and say what they feel, pick the place, type the line. */
 export default function StageView() {
@@ -51,6 +51,7 @@ function Directing({ id, scene }: { id: string; scene: Scene }) {
   const line = frame?.on.do === "say" ? frame.on : undefined;
   const from = wayTo(scene, at);
   const way = scene.steps.slice(from, at);
+  const keys = useKeys(scene.steps);
 
   const [picked, setPicked] = useState<string>();
   const onStage = (who: string | undefined) => (stage.people.some((one) => one.who === who) ? who : undefined);
@@ -216,7 +217,7 @@ function Directing({ id, scene }: { id: string; scene: Scene }) {
           </ul>
           {!frame && <End id={id} scene={scene} />}
           {frame && (
-            <div className="stage-box" key={`${index}:${frame.on.do}`}>
+            <div className="stage-box" key={keys[at]}>
               {line ? (
                 <>
                   <div className={line.who ? "name-tag" : "name-tag nobody"} style={{ background: line.who && story.people[line.who]?.color }}>
@@ -382,6 +383,7 @@ function Strip({ id, scene, at, onGo, onLine }: { id: string; scene: Scene; at: 
 function End({ id, scene }: { id: string; scene: Scene }) {
   const { project, edit, addScene, select } = useStudio();
   const { scenes } = project.story;
+  const keys = useKeys(scene.choices ?? []);
   const change = (apply: (draft: Scene) => void, key?: string) => void edit((draft) => apply(draft.scenes[id]), key && `end:${id}:${key}`);
   const way = (to: string, exit: string) => (
     <button className="link" title={scenes[to] ? "Go there" : "Make this scene"} onClick={() => (scenes[to] ? select(to) : addScene({ scene: id, exit, ...(to && { called: to }) }))}>
@@ -394,7 +396,7 @@ function End({ id, scene }: { id: string; scene: Scene }) {
     return (
       <div className={map ? "stage-end map" : "stage-end"}>
         {scene.choices.map((choice, index) => (
-          <div className="stage-choice" key={index}>
+          <div className="stage-choice" key={keys[index]}>
             <TextInput aria-label={`Choice ${index + 1}`} value={choice.text} placeholder={choice.spot ? "Name of the point" : "What the player can pick"} onChange={(event) => change((draft) => (draft.choices![index].text = event.target.value), `choice-${index}`)} />
             {way(choice.to, `choice-${index}`)}
           </div>

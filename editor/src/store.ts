@@ -2,8 +2,9 @@ import { create } from "zustand";
 import { check, exits } from "@core/check.ts";
 import { setExit } from "@core/direct.ts";
 import { exitsOf } from "@core/flow.ts";
+import { follow, merge, relayout } from "@core/merge.ts";
 import { blankStory, readProject, stepAt, writeProject, type Project } from "@core/project.ts";
-import { humanize, slug } from "@core/script.ts";
+import { humanize, parseScript, slug, writeScript } from "@core/script.ts";
 import type { Problem, Scene, Story } from "@core/types.ts";
 import { disk, forget, remember } from "./disk";
 
@@ -37,6 +38,8 @@ interface Studio {
   open: (path: string) => Promise<void>;
   create: (title: string, author: string, inside?: string) => Promise<void>;
   close: () => Promise<void>;
+  /** Writes at once what still waits. Says if there was anything. */
+  save: () => boolean;
   /** Changes a copy of the story, and rewrites only the scripts it touched. Says if it could. */
   edit: (change: (story: Story) => void, key?: string) => boolean;
   /** Types into a script. Edits with the same key in a row are undone together. */
@@ -65,10 +68,13 @@ const empty = readProject(writeProject(blankStory("")), []);
 let lastKey: string | undefined;
 let lastEdit = 0;
 
+/** The texts in the folder, as they were the last time anyone looked. The ones on screen are these and what waits. */
+let saved: Texts = {};
 /** Files waiting to be written, a moment after the last change. */
 const waiting = new Map<string, string>();
 let timer: ReturnType<typeof setTimeout> | undefined;
-let writing: Promise<void> = Promise.resolve();
+let refused = false;
+let turn: Promise<void> = Promise.resolve();
 
 export const useStudio = create<Studio>((set, get) => {
   /** Reads the story again from its texts, keeping the selection where it still makes sense. */
@@ -79,22 +85,71 @@ export const useStudio = create<Studio>((set, get) => {
     return { texts, files, project, problems: check(project), scene: still, step: Math.min(step, project.story.scenes[still]?.steps.length ?? 0) };
   };
 
-  const flush = () => {
+  /** One thing at a time with the folder, in the order they were asked for. */
+  const inTurn = (work: (path: string) => Promise<void>): Promise<void> => {
+    const done = turn.then(async () => {
+      const { path } = get();
+      if (path !== null) await work(path);
+    });
+    turn = done.catch(() => {});
+    return done;
+  };
+
+  /** Takes in what another program, or an AI, wrote in the folder. What still waits here stays too. */
+  const meet = async (path: string) => {
+    if (JSON.stringify(await disk.stamps(path)) === JSON.stringify(get().files)) return;
+    const folder = await disk.read(path);
+    const { texts, past, project, scene, step } = get();
+    const next = { ...folder.texts };
+    let clash = false;
+    for (const [file, mine] of waiting) {
+      const theirs = folder.texts[file];
+      const both = theirs === undefined || theirs === saved[file] ? { text: mine, clash: false } : merge(file, saved[file] ?? "", mine, theirs);
+      clash ||= both.clash;
+      next[file] = both.text;
+      if (both.text === theirs) waiting.delete(file);
+      else waiting.set(file, both.text);
+    }
+    saved = folder.texts;
+    const same = [...new Set([...Object.keys(texts), ...Object.keys(next)])].every((file) => (texts[file] ?? "") === (next[file] ?? ""));
+    if (same && !clash) return set(read(texts, folder.files));
+
+    const now = read(next, folder.files);
+    // Someone may be typing in a line that now has others above it.
+    const [before, after] = [project, now.project].map(({ story }) => story.scenes[scene]?.steps.map((one) => JSON.stringify(one)));
+    lastKey = undefined;
+    set({
+      ...now,
+      ...(before && after && { step: follow(before, after, step) }),
+      past: [...past, texts, ...(clash ? [{ ...texts, ...folder.texts }] : [])].slice(-HISTORY),
+      future: [],
+      message: clash ? "Someone else changed the same lines. Yours stayed, and Undo shows theirs" : "Updated from the files on disk",
+    });
+  };
+
+  const write = async (path: string) => {
+    for (const [file, text] of [...waiting]) {
+      await disk.write(path, file, text);
+      saved = { ...saved, [file]: text };
+      if (waiting.get(file) === text) waiting.delete(file);
+    }
+    if (refused) set({ error: null });
+    refused = false;
+  };
+
+  const flush = async () => {
     clearTimeout(timer);
     timer = undefined;
-    const { path } = get();
-    writing = writing.then(async () => {
-      for (const [file, text] of [...waiting]) {
-        try {
-          await disk.write(path!, file, text);
-          if (waiting.get(file) === text) waiting.delete(file);
-        } catch (error) {
-          get().fail(error);
-          return;
-        }
-      }
-    });
-    return writing;
+    try {
+      await inTurn(async (path) => {
+        if (!waiting.size) return;
+        await meet(path);
+        await write(path);
+      });
+    } catch (error) {
+      refused = true;
+      get().fail(error);
+    }
   };
 
   const change = (texts: Texts, key?: string) => {
@@ -125,20 +180,15 @@ export const useStudio = create<Studio>((set, get) => {
     keep(texts, to);
   };
 
-  /** Notices what another program, or an AI, wrote in the folder. */
-  const watch = async () => {
-    const { path, files } = get();
-    if (!path || waiting.size) return;
-    const now = await disk.stamps(path);
-    if (get().path !== path || waiting.size || JSON.stringify(now) === JSON.stringify(files)) return;
-    const folder = await disk.read(path);
-    if (get().path !== path || waiting.size) return;
-    const { texts, past } = get();
-    const same = [...new Set([...Object.keys(texts), ...Object.keys(folder.texts)])].every((file) => (texts[file] ?? "") === (folder.texts[file] ?? ""));
-    lastKey = undefined;
-    set({ ...read(same ? texts : folder.texts, folder.files), ...(!same && { past: [...past, texts].slice(-HISTORY), future: [], message: "Updated from the files on disk" }) });
-  };
-  setInterval(() => void watch().catch(() => {}), 1000);
+  /** Someone else may be writing in the same folder. What the disk refused before gets another try. */
+  const watch = () =>
+    void inTurn(async (path) => {
+      await meet(path);
+      if (refused) await write(path);
+    })
+      .catch(() => {})
+      .then(() => setTimeout(watch, 1000));
+  watch();
 
   return {
     path: null,
@@ -161,6 +211,7 @@ export const useStudio = create<Studio>((set, get) => {
     open: async (path) => {
       const { texts, files } = await disk.read(path);
       const opened = read(texts, files);
+      saved = texts;
       const broken = opened.problems.find((problem) => problem.level === "error" && opened.project.problems.includes(problem));
       lastKey = undefined;
       remember({ path, title: opened.project.story.title });
@@ -190,6 +241,11 @@ export const useStudio = create<Studio>((set, get) => {
       await flush();
       if (!waiting.size) set({ path: null, playing: null, error: null, message: null });
     },
+    save: () => {
+      const some = waiting.size > 0;
+      if (some) void flush();
+      return some;
+    },
 
     edit: (edit, key) => {
       const { project, texts } = get();
@@ -204,7 +260,8 @@ export const useStudio = create<Studio>((set, get) => {
           get().fail(new Error(`${file} has an error, so it can only be changed as text. Fix it in Script first.`));
           return false;
         }
-        next[file] = after[file] ?? "";
+        const tidy = (text: string) => writeScript(parseScript(text, file).scenes);
+        next[file] = after[file] && file.endsWith(".vn") ? relayout(texts[file] ?? "", before[file] ?? "", after[file], tidy) : after[file] ?? "";
       }
       change(next, key);
       return true;
@@ -301,13 +358,11 @@ export const useStudio = create<Studio>((set, get) => {
       });
       get().select(to, step);
     },
-    bring: async (file, content) => {
-      const { path } = get();
-      if (!path) return;
-      await disk.write(path, file, content);
-      const { files } = await disk.read(path);
-      set(read(get().texts, files));
-    },
+    bring: (file, content) =>
+      inTurn(async (path) => {
+        await disk.write(path, file, content);
+        await meet(path);
+      }),
     say: (message) => set({ message, error: null }),
     fail: (error) => set({ error: error instanceof Error ? error.message : String(error) }),
     clear: () => set({ error: null, message: null }),

@@ -22,7 +22,7 @@ export function reachable(story: Story): Set<string> {
   const queue = [story.start];
   while (queue.length) {
     const id = queue.pop()!;
-    if (reached.has(id) || !story.scenes[id]) continue;
+    if (reached.has(id) || !Object.hasOwn(story.scenes, id)) continue;
     reached.add(id);
     queue.push(...exits(story.scenes[id]));
   }
@@ -59,7 +59,7 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
     return `There is no ${what} called ${name}. Did you mean ${like}? If it is a new one, say what it should be in "wanted" of story.json: "${path}": "..."`;
   };
 
-  if (story.start && !story.scenes[story.start]) settings("start", `The story starts at ${story.start}, which is not a scene. ${suggest(story.start, ids)}`);
+  if (story.start && !Object.hasOwn(story.scenes, story.start)) settings("start", `The story starts at ${story.start}, which is not a scene. ${suggest(story.start, ids)}`);
   const places = { ...library.places, ...PLAIN };
   const games = { ...library.games, ...BUILT_IN };
   const cover = story.cover && missing("place", "places", story.cover, places);

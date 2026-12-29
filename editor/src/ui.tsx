@@ -2,6 +2,7 @@ import { Play, Plus, Trash2, X } from "lucide-react";
 import { forwardRef, useEffect, useId, useRef, useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { BUILT_IN } from "@core/games.ts";
+import { origins } from "@core/merge.ts";
 import { humanize, slug } from "@core/script.ts";
 import type { Compare, Condition, Library, Test, Value, ValueInfo } from "@core/types.ts";
 import { faceUrl, library, listen, nameOf, peopleOptions, placesNow, placeUrl } from "./art";
@@ -69,6 +70,19 @@ function useTyped<T extends HTMLInputElement | HTMLTextAreaElement>(value: strin
       onBlur?.(event);
     },
   };
+}
+
+/** A key for each thing of a list that stays with it. Without it, the field someone is typing in could turn into another when the list changes around it. */
+export function useKeys<T extends object>(list: T[]): number[] {
+  const last = useRef<{ list: T[]; texts: string[]; keys: number[]; next: number }>({ list: [], texts: [], keys: [], next: 0 });
+  const texts = list.map((one) => JSON.stringify(one));
+  const { list: old, texts: before, keys } = last.current;
+  if (texts.length !== before.length || texts.some((text, at) => text !== before[at])) {
+    const kind = (one: T) => (one as { do?: string }).do;
+    let { next } = last.current;
+    last.current = { list, texts, keys: origins(before, texts, (one, other) => kind(old[one]) === kind(list[other])).map((from) => (from === undefined ? next++ : keys[from])), next };
+  }
+  return last.current.keys;
 }
 
 type TextProps<P, T extends HTMLInputElement | HTMLTextAreaElement> = Omit<P, "value" | "onChange"> & { value: string; onChange: (event: ChangeEvent<T>) => void };

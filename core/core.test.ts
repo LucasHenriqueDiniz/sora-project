@@ -11,9 +11,11 @@ import { explore } from "./explore.ts";
 import { buildGame, FILE, GAME, gameName, usedFiles } from "./export.ts";
 import { exitsOf, layFlow } from "./flow.ts";
 import { artOf, BUILT_IN, gamePage } from "./games.ts";
+import { follow, merge, origins, relayout } from "./merge.ts";
 import { markOf, MOODS } from "./moods.ts";
+import { artPage } from "./pages.ts";
 import { blankStory, readProject, stepAt, writeProject } from "./project.ts";
-import { advance, answer, canResume, choose, currentLine, fill, frames, openChoices, plain, shots, start, styled, waitingFor } from "./run.ts";
+import { advance, answer, canResume, choose, currentLine, fill, frames, openChoices, plain, resume, shots, start, styled, waitingFor } from "./run.ts";
 import { COMMANDS, parseScript, writeScene, writeScript, writeStep } from "./script.ts";
 import { tell } from "./tell.ts";
 import { LIGHTS, MOVES, SHOWS, SPOTS, WEATHERS, type Scene, type Story, type ValueInfo } from "./types.ts";
@@ -116,6 +118,82 @@ test("writing a script gives back what was read", () => {
   }
 });
 
+test("notes stay where someone wrote them", () => {
+  const text = `// About the whole story.
+// In two lines.
+== one
+@place street
+// Inside.
+
+Hi.
+
+* Yes -> two
+    // About yes.
+* No -> two
+
+// Before two.
+== two
+@place street
+
+Bye.
+
+-> one [if met]
+-> three
+
+== three
+@place street
+
+@ending "Over"
+
+// After everything.
+`;
+  assert.equal(writeScript(parseScript(text, "a").scenes), text);
+  // Between two exits there is no place for one, but it does not leave the scene.
+  const { one } = parseScript('== one\nHi.\n-> two [if met]\n// or else\n-> three\n', "a").scenes;
+  assert.deepEqual(one.steps.at(-1), { do: "note", text: "or else" });
+});
+
+test("a change leaves the rest of a script the way it was laid out", () => {
+  const own = "// Mine\r\n\r\n==   one   \"One\"\r\n@place   street\r\n\r\nrin:  Hi.\r\n\r\nrin: Bye.\r\n\r\n\r\n-> two\r\n\r\n== two\r\n\r\n...\r\n@ending \"x\"\r\n";
+  const tidy = (text: string) => writeScript(parseScript(text, "a").scenes);
+  const { scenes } = parseScript(own, "a");
+  const before = tidy(own);
+  assert.equal(relayout(own, before, before, tidy), own);
+  scenes.one.steps[2] = { do: "say", who: "rin", face: "sad", text: "By e." };
+  scenes.one.steps.push({ do: "say", text: "She left." });
+  assert.equal(relayout(own, before, writeScript(scenes), tidy), own.replace("rin: Bye.", "rin sad: By e.\r\nShe left."));
+  delete scenes.one;
+  assert.equal(relayout(own, before, writeScript(scenes), tidy), "\r\n== two\r\n\r\n...\r\n@ending \"x\"\r\n");
+});
+
+test("a line is still the same one after others come in, move or change around it", () => {
+  const before = ["a", "b", "c", "d"];
+  assert.deepEqual(origins(before, ["new", "a", "changed", "c", "d"]), [undefined, 0, 1, 2, 3]);
+  assert.deepEqual(origins(before, ["b", "a", "c", "d"]), [1, 0, 2, 3]);
+  const kinds = ["say", "say", "show", "say", "say"];
+  assert.deepEqual(origins(before, ["a", "b", "rin", "C", "d"], (one, other) => ["say", "say", "say", "say"][one] === kinds[other]), [0, 1, undefined, 2, 3]);
+  assert.equal(follow(before, ["new", "newer", "a", "b", "c", "d"], 1), 3);
+  // It is gone, so the one before it. And the end is still the end.
+  assert.equal(follow(before, ["a", "c", "d"], 1), 0);
+  assert.equal(follow(before, ["b", "c", "d"], 0), 0);
+  assert.equal(follow(before, ["a", "b", "c", "d", "e"], 4), 5);
+});
+
+test("two people can change the same script, and both changes stay", () => {
+  const base = '== one\n@place street\n\nHi.\nBye.\n\n@ending "x"\n';
+  const both = merge("scenes/a.vn", base, base.replace("Hi.", "Hello."), base.replace("Bye.", "Bye.\nReally."));
+  assert.deepEqual(both, { text: base.replace("Hi.\nBye.", "Hello.\nBye.\nReally."), clash: false });
+  // Each one adds a scene at the end.
+  const [mine, theirs] = ["mine", "theirs"].map((id) => `${base}\n== ${id}\n@place street\n\nNew.\n\n@ending "${id}"\n`);
+  assert.deepEqual(Object.keys(parseScript(merge("scenes/a.vn", base, mine, theirs).text, "a").scenes), ["one", "theirs", "mine"]);
+  // The same line: the one of whoever is here stays, and it says so.
+  assert.deepEqual(merge("scenes/a.vn", base, base.replace("Hi.", "A."), base.replace("Hi.", "B.")), { text: base.replace("Hi.", "A."), clash: true });
+  const data = (story: object) => JSON.stringify(story);
+  const joined = merge("story.json", data({ title: "T", values: { a: 1, b: 2 } }), data({ title: "New", values: { a: 1, b: 2, c: 3 } }), data({ title: "T", values: { a: 5 }, people: {} }));
+  assert.deepEqual([JSON.parse(joined.text), joined.clash], [{ title: "New", values: { a: 5, c: 3 }, people: {} }, false]);
+  assert.equal(merge("story.json", "{}", '{"a":1}', "{").text, '{"a":1}');
+});
+
 test("what is half written can still be read, so the editor can go on with it", () => {
   const scenes: Record<string, Scene> = {
     one: {
@@ -162,6 +240,8 @@ test("errors say the line and what to write", () => {
   assert.match(errors("Hi.")[0], /^1: The story starts at one|^1: This is outside/);
   assert.match(errors('== one\n@place street\n@set met +1\nHi.\n@ending "x"')[0], /^3: met is a boolean/);
   assert.match(errors('== one\nHi.\n@ending "x"')[0], /^2: Nobody can see where/);
+  assert.match(errors('== one\n@place street\nHi.\n@ending "x" [if met]').at(-1)!, /^4: @ending has no condition\. Put it on what leads to this scene: -> one \[if/);
+  assert.match(errors('== one\n@place street\n@show rin <b>\nHi.\n@ending "x"')[0], /^3: Write it like this: @show/);
 });
 
 test("all the mistakes come at once", () => {
@@ -203,6 +283,23 @@ const systems = readProject(
   { "story.json": JSON.stringify({ ...settings, values: { name: { start: "" }, hits: { start: 0, keep: true } } }), "scenes/a.vn": SYSTEMS },
   files
 );
+
+test("what changes on the way to the choices counts for them", () => {
+  const { story } = one('== one\n@place street\nHi.\n@set met = true\nYou again? [if met]\n@set money +5\n* Pay -> two [if money >= 5]\n* Go -> two\n== two\n@ending "x"', { met: { start: false }, money: { start: 0 } });
+  const first = start(story).progress;
+  assert.deepEqual(openChoices(story, first), [], "there is one more line to read");
+  const { progress } = advance(story, first);
+  assert.equal(currentLine(story, progress)?.text, "You again?");
+  assert.deepEqual(openChoices(story, progress).map((choice) => choice.text), ["Pay", "Go"]);
+});
+
+test("only lines that someone read bring a scene that cuts in", () => {
+  const { story } = one('== one\n@place street\n@later 1 boo\n* Go -> two\n== two\n@place street\nHi.\n-> three\n== boo\n@place street\nBoo!\n== three\n@ending "x"');
+  let { progress } = start(story);
+  ({ progress } = choose(story, progress, openChoices(story, progress)[0]));
+  assert.equal(progress.scene, "two");
+  assert.equal(advance(story, progress).progress.scene, "boo");
+});
 
 test("a game, a question and a conversation stop the story, and leave what they gave", () => {
   const { story } = systems;
@@ -277,6 +374,7 @@ test("a game gets what it asks for, inside its own page", () => {
   assert.deepEqual(artOf(html), ["places/street"]);
   const page = gamePage(html, { values: { a: "</script>" }, options: {}, wants: "number", art: {}, language: "en" });
   assert.ok(page.startsWith("<!doctype html><html><head><meta charset"));
+  assert.ok(page.indexOf("Content-Security-Policy") < page.indexOf("<script>"), "nothing runs before the page is shut");
   assert.equal(page.match(/<\/script>/g)?.length, 2);
 });
 
@@ -332,6 +430,32 @@ test("scenes that go around in silence end the story instead of freezing it", ()
   assert.equal(start(round).progress.ended?.title, "The End");
   const talking = read("== one\n@place street\nHi.\n-> one").story;
   assert.deepEqual(explore(talking).endings, []);
+  // Going around until something changes is fine, and so is a long way with nothing to say.
+  const counts = one('== one\n@set money +1\n-> one [if money < 30]\n-> two\n== two\n@ending "Done"', { money: { start: 0 } }).story;
+  assert.deepEqual([start(counts).progress.ended?.title, start(counts).progress.values.money], ["Done", 30]);
+  const long = one(`${Array.from({ length: 5000 }, (_, at) => `== s${at}\n-> s${at + 1}`).join("\n")}\n== s5000\n@ending "Far"`).story;
+  assert.equal(start(long).progress.ended?.title, "Far");
+  // With a number that always changes, no moment is ever the same.
+  const forever = explore(one("== one\n@place street\n@set money -1\n@set money +2\nHi. [if money >= -1]\n-> one", { money: { start: 0 } }).story);
+  assert.deepEqual([forever.endings, forever.complete], [[], false]);
+});
+
+test("a game can only give what its options let it", () => {
+  const ends = (needs: string) =>
+    explore(one(`== one\n@place street\n@play timing money rounds=5\n@set money -2\n-> two [if ${needs}]\n-> three\n== two\n@ending "Win"\n== three\n@ending "Lose"`, { money: { start: 0 } }).story).endings.map(({ title, picks }) => `${title} ${picks}`);
+  assert.deepEqual(ends("money == 3"), ["Win money=5", "Lose money=4"]);
+  assert.deepEqual(ends("money > 3"), ["Lose money=5"]);
+  // What a game made for the story can give, nobody knows. It gives what is needed.
+  const own = one('== one\n@place street\n@play fishing money\n@set money -2\n-> two [if money >= 9]\n-> three\n== two\n@ending "Win"\n== three\n@ending "Lose"', { money: { start: 0 } }).story;
+  assert.deepEqual(explore(own).endings.map(({ title, picks }) => `${title} ${picks}`), ["Win money=11", "Lose money=10"]);
+});
+
+test("names that JavaScript already uses are not found where nobody put them", () => {
+  assert.match(errors("== one\n@place street\nHi.\n-> toString").at(-1)!, /^4: An exit goes to the name of a scene: -> tostring/);
+  assert.match(errors('== constructor\n@place street\nHi.\n@ending "x"')[0], /^1: A scene has a name/);
+  assert.match(check(read('== one\n@ending "x"', { start: "constructor" }))[0].message, /which is not a scene/);
+  const { story } = one('== one\n@place street\n@chat constructor\nHello.\n@ending "x"');
+  assert.deepEqual(start(story).progress.stage.chat?.lines, [{ text: "Hello." }]);
 });
 
 test("a save only opens where the story still fits it", () => {
@@ -341,6 +465,12 @@ test("a save only opens where the story still fits it", () => {
   assert.ok(!canResume(story, { ...progress, step: 99 }));
   assert.ok(!canResume({ ...story, scenes: {} } as Story, progress));
   assert.ok(!canResume(story, null));
+  // The line it stopped at is further down now, because someone wrote two more before it.
+  const [before, after] = ["A {money}.\nB.", "New.\nNew.\nA {money}.\nB."].map((lines) => one(`== one\n@place street\n${lines}\n@ending "x"`, { money: { start: 7 } }).story);
+  const saved = start(before).progress;
+  assert.equal(currentLine(after, resume(after, saved, "A 7.")!)?.text, "A {money}.");
+  assert.equal(resume(after, saved, "Not there any more.")?.step, saved.step);
+  assert.equal(resume(after, { ...saved, scene: "gone" }, "A 7."), null);
 });
 
 test("an exported game has everything it needs inside, and nothing it does not", async () => {
@@ -602,6 +732,19 @@ test("an AI that only talks gets the story, and what it answers goes in", () => 
   assert.deepEqual([answer.problems, Object.keys(story.scenes), story.start], [[], ["rain", "shop", "home"], "rain"]);
   assert.equal(currentLine(story, start(story).progress)?.text, "It pours.");
   assert.equal(readAnswer(`${fence}json\n{ "people": \n${fence}`).problems.length, 1);
+
+  // What it got wrong stays in its place as a note, for someone to see.
+  const { scenes, problems } = readAnswer(`${fence}\n== hall\n@place hall\n@tilt left\nDark.\n* Run -> home\nToo late.\n${fence}`);
+  assert.equal(problems.length, 2);
+  assert.equal(writeScript(scenes), "== hall\n@place hall\n// @tilt left\n\nDark.\n\n* Run -> home\n\n// Too late.\n");
+  // A story can have the marks of a block in it.
+  const odd = one(`== one\n@place street\n${fence}\nAfter.\n@ending "x"`).story;
+  assert.equal(readAnswer(writeBrief({ ...read(""), story: odd }, "")).scenes.one.steps.length, 3);
+});
+
+test("the names of a story are only words on the page of its art", () => {
+  const { story, library } = read('== one\n@place street\nHi.\n@ending "x"', { people: { rin: { name: "<i>Rin" } }, cover: "<img>", wanted: { "people/rin": "<b>" } });
+  assert.ok(!/<i>|<img>|<b>:/.test(artPage({ story, library }, (file) => file)));
 });
 
 test("the guide shows everything a story can have, and what it shows works", () => {

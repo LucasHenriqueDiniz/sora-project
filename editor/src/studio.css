@@ -679,6 +679,15 @@ i {
 .studio .inspector .hint {
   margin: 2px 0 10px;
 }
+.studio .inspector .scene-note {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}
+.studio .scene-note svg {
+  flex: none;
+  margin-top: 3px;
+}
 .studio .inspector .scene-name:hover,
 .studio .inspector .scene-name:focus {
   border-color: var(--line);

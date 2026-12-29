@@ -1,4 +1,4 @@
-import type { Actor, Ask, Choice, Condition, Cue, Go, Message, Person, Play, Progress, Say, Scene, Spot, Stage, Step, Stop, Story, Test, Turn, Value } from "./types.ts";
+import type { Actor, Ask, Choice, Condition, Cue, Ending, Message, Person, Play, Progress, Say, Scene, Spot, Stage, Step, Stop, Story, Test, Turn, Value } from "./types.ts";
 
 /**
  * The rules of a playthrough, as pure functions: progress in, progress out. The engine,
@@ -133,7 +133,7 @@ export function start(story: Story, scene: string = story.start, step = 0, value
     returnTo: null,
     ended: null,
   };
-  const turn = enter(story, blank, scene, []);
+  const turn = go(story, { progress: blank, cues: [] }, scene);
   let { progress } = turn;
   while (progress.scene === scene && progress.step < step && !progress.ended) {
     const next = walk(story, story.scenes[scene], progress, []);
@@ -167,7 +167,7 @@ export function answer(story: Story, progress: Progress, given?: Value): Turn {
 function onward(story: Story, progress: Progress): Turn {
   const scene = story.scenes[progress.scene];
   const { stopped, ...turn } = walk(story, scene, progress, []);
-  return stopped || openChoices(story, turn.progress).length ? turn : leave(story, turn.progress, scene, turn.cues);
+  return stopped || openChoices(story, turn.progress).length ? turn : leave(story, turn, scene);
 }
 
 /** One more line went by, for the scenes that wait to cut in. */
@@ -177,10 +177,9 @@ export function choose(story: Story, progress: Progress, choice: Choice): Turn {
   // In a conversation, what the player picks is what they send.
   const talk = progress.stage.chat?.name;
   const sent = talk ? tell(progress, talk, { text: fill(choice.text, progress.values), you: true }) : progress;
-  // Whatever is left of the scene still happens.
-  const rest = walk(story, story.scenes[progress.scene], read(sent), []);
-  const { progress: changed, cues } = choice.steps.reduce((turn, step) => act(story, turn, step), { progress: rest.progress, cues: rest.cues });
-  return go(story, changed, choice.to, cues);
+  // Whatever is left of the scene still happens. There may be no line here, and then none went by.
+  const rest = walk(story, story.scenes[progress.scene], currentLine(story, progress) ? read(sent) : sent, []);
+  return go(story, choice.steps.reduce((turn, step) => act(story, turn, step), { progress: rest.progress, cues: rest.cues }), choice.to);
 }
 
 export function currentLine(story: Story, progress: Progress): Say | null {
@@ -188,12 +187,12 @@ export function currentLine(story: Story, progress: Progress): Say | null {
   return step?.do === "say" ? step : null;
 }
 
-/** The choices on screen: once the last line of the scene is up. */
+/** The choices on screen: once the last line of the scene is up. What still changes after that line already counts. */
 export function openChoices(story: Story, progress: Progress): Choice[] {
   const scene = story.scenes[progress.scene];
   if (!scene?.choices?.length || progress.ended || waitingFor(story, progress)) return [];
-  const more = scene.steps.some((step, index) => index > progress.step && isStop(step) && holds(step.if, progress.values));
-  return more ? [] : scene.choices.filter((choice) => holds(choice.if, progress.values));
+  const { stopped, progress: end } = walk(story, scene, progress, []);
+  return stopped ? [] : scene.choices.filter((choice) => holds(choice.if, end.values));
 }
 
 /** Puts the values into a text: "You have {money} left". */
@@ -222,6 +221,20 @@ export function canResume(story: Story, progress: Progress | null | undefined): 
   return isStop(scene.steps[progress.step]) || openChoices(story, progress).length > 0;
 }
 
+/**
+ * Where a save goes on from, or null when nothing fits it. People go on fixing a story after
+ * others started to play it, so the line it stopped at, `words`, may be a little further now.
+ */
+export function resume(story: Story, progress: Progress | null | undefined, words: string): Progress | null {
+  const { steps = [] } = story.scenes[progress?.scene ?? ""] ?? {};
+  const says = (step: Step | undefined) => step?.do === "say" && plain(fill(step.text, progress!.values)) === words;
+  if (!progress?.values || !words || says(steps[progress.step])) return canResume(story, progress) ? progress : null;
+  const far = (step: number) => Math.abs(step - progress.step);
+  const [step = progress.step] = steps.flatMap((one, index) => (says(one) ? index : [])).sort((a, b) => far(a) - far(b));
+  const moved = { ...progress, step };
+  return canResume(story, moved) ? moved : null;
+}
+
 /** Goes through the steps up to the next one that stops. */
 function walk(story: Story, scene: Scene, progress: Progress, cues: Cue[]): Turn & { stopped: boolean } {
   let turn: Turn = { progress, cues };
@@ -242,8 +255,10 @@ function keep(story: Story, progress: Progress, name: string, given: Value): Pro
   return { ...progress, values: { ...progress.values, [name]: value } };
 }
 
+/** A conversation so far. A group can have any name, even one that every object of JavaScript has. */
+const said = ({ chats = {} }: Progress, talk: string): Message[] => (Object.hasOwn(chats, talk) ? chats[talk] : []);
 /** Puts a message at the end of a conversation. */
-const tell = (progress: Progress, talk: string, message: Message): Progress => ({ ...progress, chats: { ...progress.chats, [talk]: [...(progress.chats?.[talk] ?? []), message] } });
+const tell = (progress: Progress, talk: string, message: Message): Progress => ({ ...progress, chats: { ...progress.chats, [talk]: [...said(progress, talk), message] } });
 
 function act(story: Story, { progress, cues }: Turn, step: Step): Turn {
   if (!holds(step.if, progress.values)) return { progress, cues };
@@ -267,13 +282,13 @@ function act(story: Story, { progress, cues }: Turn, step: Step): Turn {
     }
     case "chat": {
       const stage = pose(progress.stage, step, story.people);
-      return { progress: { ...progress, stage: stage.chat ? { ...stage, chat: { ...stage.chat, lines: progress.chats?.[step.name] ?? [] } } : stage }, cues };
+      return { progress: { ...progress, stage: stage.chat ? { ...stage, chat: { ...stage.chat, lines: said(progress, step.name) } } : stage }, cues };
     }
     case "say": {
-      const said = { ...step, text: fill(step.text, progress.values) };
+      const line = { ...step, text: fill(step.text, progress.values) };
       const talk = progress.stage.chat?.name;
-      const told = talk ? tell(progress, talk, { ...(step.who && { who: step.who }), text: said.text }) : progress;
-      return { progress: { ...told, stage: pose(progress.stage, said, story.people) }, cues };
+      const told = talk ? tell(progress, talk, { ...(step.who && { who: step.who }), text: line.text }) : progress;
+      return { progress: { ...told, stage: pose(progress.stage, line, story.people) }, cues };
     }
     case "show":
       return {
@@ -285,32 +300,40 @@ function act(story: Story, { progress, cues }: Turn, step: Step): Turn {
   }
 }
 
-const way = (exits: Go[] | undefined, progress: Progress) => exits?.find((exit) => holds(exit.if, progress.values));
+const end = ({ progress, cues }: Turn, ended: Ending): Turn => ({ progress: { ...progress, ended }, cues });
 
-function leave(story: Story, progress: Progress, scene: Scene, cues: Cue[], visited: string[] = []): Turn {
-  if (scene.ending) return { progress: { ...progress, ended: scene.ending }, cues };
-  const exit = way(scene.go, progress);
-  if (exit) return go(story, progress, exit.to, cues, visited);
-  if (progress.returnTo) return go(story, { ...progress, returnTo: null }, progress.returnTo, cues, visited);
-  return { progress: { ...progress, ended: THE_END }, cues };
+/** The scene that comes after this one. With no way out, the story goes back to where a scene cut in. */
+function after(scene: Scene, progress: Progress): [to: string | null, progress: Progress] {
+  const exit = scene.go?.find((one) => holds(one.if, progress.values));
+  return exit ? [exit.to, progress] : [progress.returnTo, { ...progress, returnTo: null }];
 }
 
-/** Goes to a scene, unless one that is due cuts in first. */
-function go(story: Story, progress: Progress, to: string, cues: Cue[], visited: string[] = []): Turn {
-  const due = progress.returnTo ? undefined : progress.later.find((event) => event.lines <= 0 && story.scenes[event.scene]);
-  if (!due) return enter(story, progress, to, cues, visited);
-  return enter(story, { ...progress, later: progress.later.filter((event) => event !== due), returnTo: to }, due.scene, cues);
+/** Goes on from a scene that is over. */
+function leave(story: Story, turn: Turn, scene: Scene): Turn {
+  if (scene.ending) return end(turn, scene.ending);
+  const [to, progress] = after(scene, turn.progress);
+  return go(story, { progress, cues: turn.cues }, to);
 }
 
-function enter(story: Story, progress: Progress, id: string, cues: Cue[], visited: string[] = []): Turn {
-  const scene = story.scenes[id];
-  // A missing scene, or silent scenes in a circle, end the story instead of freezing it.
-  if (!scene || visited.includes(id)) return { progress: { ...progress, ended: THE_END }, cues };
-
-  // Each scene starts on an empty stage, so it can be read, and drawn, on its own.
-  const opened: Progress = { ...progress, scene: id, step: -1, chapter: scene.chapter ?? progress.chapter, timeline: scene.timeline, stage: EMPTY };
-  const { stopped, ...turn } = walk(story, scene, opened, [...cues, { do: "enter", scene: id }]);
-  if (stopped || openChoices(story, turn.progress).length) return turn;
-  // Nothing to say here: the scene only decides where to go.
-  return leave(story, turn.progress, scene, turn.cues, [...visited, id]);
+/** Opens a scene, or the one that is due and cuts in first, and goes on until there is something to see. */
+function go(story: Story, { progress, cues }: Turn, to: string | null): Turn {
+  // Scenes that only decide where to go may go around a few times. A circle ends the story instead of freezing it.
+  for (let left = Object.keys(story.scenes).length + 1000; to && story.scenes[to]; left--) {
+    if (!left) return end({ progress, cues: cues.filter((cue) => cue.do === "enter") }, THE_END);
+    const due = progress.returnTo ? undefined : progress.later.find((event) => event.lines <= 0 && story.scenes[event.scene]);
+    if (due) {
+      progress = { ...progress, later: progress.later.filter((event) => event !== due), returnTo: to };
+      to = due.scene;
+    }
+    const scene = story.scenes[to];
+    // Each scene starts on an empty stage, so it can be read, and drawn, on its own.
+    const opened: Progress = { ...progress, scene: to, step: -1, chapter: scene.chapter ?? progress.chapter, timeline: scene.timeline, stage: EMPTY };
+    const { stopped, ...turn } = walk(story, scene, opened, [...cues, { do: "enter", scene: to }]);
+    if (stopped || openChoices(story, turn.progress).length) return turn;
+    // Nothing to say here: the scene only decides where to go.
+    if (scene.ending) return end(turn, scene.ending);
+    [to, progress] = after(scene, turn.progress);
+    cues = turn.cues;
+  }
+  return end({ progress, cues }, THE_END);
 }

@@ -87,6 +87,9 @@ export interface Scene {
   name: string;
   /** The script it lives in: `01-morning` is `scenes/01-morning.vn`. */
   file: string;
+  /** Notes written above its name and, in the last scene of a script, after its end. */
+  above?: string[];
+  below?: string[];
   chapter?: string;
   /** When it is not the main one. */
   timeline?: string;

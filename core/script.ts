@@ -49,7 +49,7 @@ export function slug(text: string, join = "_") {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, join)
     .replace(new RegExp(`^${join}+|${join}+$`, "g"), "");
-  return /^[a-z]/.test(words) ? words : words ? `n${join}${words}` : "";
+  return isId(words) ? words : words ? `n${join}${words}` : "";
 }
 
 /** The commands, as they are written. The editor and the errors both show these. */
@@ -110,8 +110,8 @@ export function parseScript(text: string, file: string): Script {
   let mark: Marks | null = null;
   let choice: Choice | null = null;
   let voice: { name: string; line: number } | null = null;
-  /** Notes above a scene belong to it. */
-  let waiting: { step: Step; line: number }[] = [];
+  /** Notes after the end of a scene. They are about the next one, unless this one goes on. */
+  let waiting: { text: string; line: number }[] = [];
   /** It goes on from one scene of the file to the next. */
   let timeline: string | undefined;
 
@@ -122,15 +122,16 @@ export function parseScript(text: string, file: string): Script {
     if (!content) return;
 
     if (content.startsWith("//")) {
-      const step: Step = { do: "note", text: content.slice(2).trim() };
-      if (choice) choice.steps.push(step);
-      else if (scene && mark && !scene.go && !scene.ending) add(step);
-      else waiting.push({ step, line });
+      const text = content.slice(2).trim();
+      if (choice && /^\s/.test(raw)) choice.steps.push({ do: "note", text });
+      else if (scene && !choice && !scene.go && !scene.ending) add({ do: "note", text });
+      else waiting.push({ text, line });
       return;
     }
 
     if (content.startsWith("==")) {
-      const header = SCENE.exec(content);
+      const found = SCENE.exec(content);
+      const header = found && isId(found[1]) ? found : null;
       const title = header ? header[2] : content.replace(/^[=\s]+|[=\s]+$/g, "").replaceAll('"', "");
       if (voice) loseVoice();
       // A name that does not work still opens its scene, so what is under it does not become a mistake too.
@@ -138,13 +139,17 @@ export function parseScript(text: string, file: string): Script {
       if (!header) fail(`A scene has a name of plain letters, and a title when it needs one: == ${title ? id : "morning_walk"} "${title || "Morning walk"}"`);
       if (scenes[id]) fail(`There are two scenes called ${id}. The second one hides the first.`);
       choice = null;
-      scene = scenes[id] = { name: title || humanize(id), file, ...(timeline && { timeline }), steps: waiting.map((note) => note.step) };
-      mark = marks[id] = { scene: line, steps: waiting.map((note) => note.line), choices: [], go: [] };
+      scene = scenes[id] = { name: title || humanize(id), file, ...(waiting.length && { above: waiting.map((note) => note.text) }), ...(timeline && { timeline }), steps: [] };
+      mark = marks[id] = { scene: line, steps: [], choices: [], go: [] };
       waiting = [];
       return;
     }
 
     if (!scene || !mark) return void fail('This is outside any scene. Start one first: == morning_walk "Morning walk"');
+    for (const note of waiting.splice(0)) {
+      if (choice) choice.steps.push({ do: "note", text: note.text });
+      else add({ do: "note", text: note.text }, note.line);
+    }
 
     const { rest, condition, problem } = cutCondition(content);
     if (problem) return void fail(problem);
@@ -192,9 +197,9 @@ export function parseScript(text: string, file: string): Script {
     });
     voice = null;
 
-    function add(step: Step) {
+    function add(step: Step, at = line) {
       scene!.steps.push(step);
-      mark!.steps.push(line);
+      mark!.steps.push(at);
     }
 
     function ended() {
@@ -221,6 +226,8 @@ export function parseScript(text: string, file: string): Script {
         return void fail(`@${name} does not go in a choice. Put it in the scene the choice goes to.`);
       }
       if (!choice && ended()) return;
+      if (when.if && name === "voice") return void fail("A voice has no condition of its own. Put it on the line the voice belongs to.");
+      if (when.if && ["chapter", "timeline", "ending"].includes(name)) return void fail(`@${name} has no condition. Put it on what leads to this scene: -> ${id} [if money >= 100]`);
       const put = (step: Step) => (choice ? void choice.steps.push({ ...step, ...when }) : add({ ...step, ...when }));
 
       switch (name) {
@@ -256,7 +263,7 @@ export function parseScript(text: string, file: string): Script {
           }
           if (others.length && isOne(MOVES, others[others.length - 1])) step.move = others.pop() as Move;
           if (others.length) step.face = others.shift();
-          if (others.length) return wrong();
+          if (others.length || (step.face && !isId(step.face))) return wrong();
           return put(step);
         }
         case "hide":
@@ -315,6 +322,7 @@ export function parseScript(text: string, file: string): Script {
   });
 
   if (voice) problems.push({ level: "error", message: "This voice has no line after it.", file: path, line: (voice as { line: number }).line, scene: id });
+  if (waiting.length && scenes[id]) scenes[id].below = waiting.map((note) => note.text);
   return { scenes, marks, problems };
 }
 
@@ -327,7 +335,8 @@ function take(words: string[], mark: string): string | undefined {
   return at < 0 ? undefined : words.splice(at, 2)[1] ?? "";
 }
 
-const isId = (text: string | undefined): text is string => text !== undefined && new RegExp(`^${ID}$`).test(text);
+/** The words every object of JavaScript already has, such as `constructor`, would be found where nobody put them. */
+const isId = (text: string | undefined): text is string => text !== undefined && new RegExp(`^${ID}$`).test(text) && !(text in {});
 const isOne = (list: readonly string[], text: string | undefined) => text !== undefined && list.includes(text);
 
 /** `... [if money >= 100 and met_cat]` at the end of a line. */
@@ -409,12 +418,15 @@ export function writeStep(step: Step): string {
     case "later":
       return words("@later", String(step.lines ?? "stop"), step.scene);
     case "note":
-      return `// ${step.text}`;
+      return writeNote(step.text);
   }
 }
 
+const writeNote = (text: string) => `// ${text}`.trimEnd();
+
 /** `before` is the timeline of the scene above it in the file, which goes on by itself. */
 export function writeScene(id: string, scene: Scene, before?: string): string {
+  const above = (scene.above ?? []).map((note) => `${writeNote(note)}\n`).join("");
   const lines = [`== ${id}${scene.name === humanize(id) ? "" : ` "${scene.name}"`}`];
   if (scene.timeline !== before) lines.push(`@timeline ${scene.timeline ?? "end"}`);
   if (scene.chapter) lines.push(`@chapter ${scene.chapter}`);
@@ -436,7 +448,8 @@ export function writeScene(id: string, scene: Scene, before?: string): string {
   }
   for (const go of scene.go ?? []) lines.push(`-> ${go.to}${go.if?.length ? ` [if ${writeCondition(go.if)}]` : ""}`);
   if (scene.ending) lines.push(`@ending "${scene.ending.title}"${scene.ending.text ? ` ${scene.ending.text.replace(/\s*\n\s*/g, " ")}` : ""}`);
-  return lines.join("\n") + "\n";
+  if (scene.below?.length) lines.push("", ...scene.below.map(writeNote));
+  return above + lines.join("\n") + "\n";
 }
 
 export function writeScript(scenes: Record<string, Scene>): string {

@@ -80,6 +80,7 @@ export default function WithAI({ onClose }: { onClose: () => void }) {
                   {broken.slice(0, 5).map((problem, index) => (
                     <p key={index}>{problem.scene ? `${problem.scene}: ` : ""}{problem.message}</p>
                   ))}
+                  {scenes.length > 0 && <p className="hint">Whatever could not be read goes in as a note, where it was.</p>}
                   <button className="link small" onClick={() => copy("answer", `Some of this could not be read. Write it again:\n${wrong(broken)}`)}>
                     <ClipboardCopy size={13} /> {copied === "answer" ? "Copied" : "Copy this for the AI"}
                   </button>

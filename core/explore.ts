@@ -22,6 +22,9 @@ export interface Routes {
   complete: boolean;
 }
 
+/** More lines than the whole story and this many again, with nothing to decide, is a story that never ends. */
+const FOREVER = 10_000;
+
 /** Plays every choice of a story, and again with what each ending leaves for the next time. */
 export function explore(story: Story, limit = 20000): Routes {
   const routes: Routes = { endings: [], scenes: new Set(), loose: [], complete: true };
@@ -32,11 +35,13 @@ export function explore(story: Story, limit = 20000): Routes {
     for (const cue of cues) if (cue.do === "enter") routes.scenes.add(cue.scene);
     return progress;
   };
+  const long = everyStep(story).length + FOREVER;
+  let left = limit * 50;
   const queue: { progress: Progress; picks: string[]; kept: Record<string, Value> }[] = [{ progress: note(start(story)), picks: [], kept: {} }];
   const again = new Set<string>([JSON.stringify(memory({}))]);
 
   for (let at = 0; at < queue.length; at++) {
-    if (at >= limit) {
+    if (at >= limit || left <= 0) {
       routes.complete = false;
       break;
     }
@@ -48,6 +53,10 @@ export function explore(story: Story, limit = 20000): Routes {
       const key = keyOf(progress);
       // The story goes around in circles with nothing for the player to decide.
       if (passed.has(key)) break;
+      if (passed.size > long || --left <= 0) {
+        routes.complete = false;
+        break;
+      }
       passed.add(key);
       progress = note(advance(story, progress));
     }
@@ -56,11 +65,11 @@ export function explore(story: Story, limit = 20000): Routes {
       if (!story.scenes[scene]?.ending) {
         if (!routes.loose.includes(scene)) routes.loose.push(scene);
       } else if (!routes.endings.some((ending) => ending.scene === scene)) routes.endings.push({ scene, title: ended.title, picks, kept });
-      const left = keptFrom(story, progress.values);
-      const key = JSON.stringify(memory(left));
+      const stays = keptFrom(story, progress.values);
+      const key = JSON.stringify(memory(stays));
       if (!again.has(key)) {
         again.add(key);
-        queue.push({ progress: note(start(story, undefined, 0, left)), picks: [], kept: left });
+        queue.push({ progress: note(start(story, undefined, 0, stays)), picks: [], kept: stays });
       }
       continue;
     }
@@ -70,7 +79,7 @@ export function explore(story: Story, limit = 20000): Routes {
     const stop = waitingFor(story, progress);
     if (stop) {
       const name = stop.do === "play" ? stop.value : stop.name;
-      const results = outcomes(story, name);
+      const results = outcomes(story, stop);
       for (const value of results) queue.push({ progress: note(answer(story, progress, value)), picks: [...picks, writeOutcome(name, value)], kept });
       if (!results.length) queue.push({ progress: note(answer(story, progress)), picks, kept });
       continue;

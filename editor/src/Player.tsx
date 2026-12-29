@@ -25,8 +25,8 @@ export default function Player() {
     // The addresses change with the files.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [story, library, files]);
-  // The engine notices when this changes, and stays on the same line.
-  useMemo(() => localStorage.setItem("sora:preview", bundle), [bundle]);
+  // The engine notices when this changes, and stays on the same line. Another tab has another story.
+  useMemo(() => sessionStorage.setItem("sora:preview", bundle), [bundle]);
 
   useEffect(() => {
     listen();

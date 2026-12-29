@@ -179,7 +179,17 @@ function useSmallPeople() {
 /** The last change is still on its way to the disk for a moment. Closing waits for it. */
 function useCarefulClosing() {
   useEffect(() => {
-    if (!desktop) return;
+    if (!desktop) {
+      // A browser can only ask if that is what they want, and by then it is written.
+      const onLeave = (event: Event) => useStudio.getState().save() && event.preventDefault();
+      const onHide = () => document.hidden && useStudio.getState().save();
+      window.addEventListener("beforeunload", onLeave);
+      document.addEventListener("visibilitychange", onHide);
+      return () => {
+        window.removeEventListener("beforeunload", onLeave);
+        document.removeEventListener("visibilitychange", onHide);
+      };
+    }
     const listening = import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
       const current = getCurrentWindow();
       return current.onCloseRequested(async (event) => {

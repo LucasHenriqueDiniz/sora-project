@@ -56,15 +56,23 @@ export const placeFile = ({ library, files }: Bundle, place: string | null | und
 
 export const faceFile = ({ library, files }: Bundle, who: string, face?: string): number | string | undefined => files[facePath(library, who, face) ?? ""];
 
+/** In a browser, a packed file has an address too. */
+const open = (file: number | string) => (Platform.OS === "web" && typeof file === "number" ? Asset.fromModule(file).uri : file);
+
 /** The 3D body of someone, where the engine can show one. */
-export const modelFile = ({ library, files }: Bundle, who: string): number | string | undefined => (Platform.OS === "web" ? files[library.models[who]] : undefined);
+export const modelFile = ({ library, files }: Bundle, who: string): string | undefined => {
+  const file = files[library.models[who]];
+  return Platform.OS === "web" && file !== undefined ? String(open(file)) : undefined;
+};
 
 /** What a game is made of: its page as text, and pictures and sounds that travel inside it. */
-export async function readText(file: number | string): Promise<string> {
+export async function readText(packed: number | string): Promise<string> {
+  const file = open(packed);
   if (typeof file === "string") return (await fetch(file)).text();
   return FileSystem.readAsStringAsync(await local(file));
 }
-export async function readData(file: number | string): Promise<string> {
+export async function readData(packed: number | string): Promise<string> {
+  const file = open(packed);
   if (typeof file === "string") {
     const blob = await (await fetch(file)).blob();
     return new Promise((resolve, reject) => {
@@ -101,7 +109,7 @@ export function prepare(bundle: Bundle, id: string) {
     pictures(bundle, one).forEach(load);
     for (const step of bundle.story.scenes[one]?.steps ?? []) {
       const model = step.do === "show" ? modelFile(bundle, step.who) : undefined;
-      if (model !== undefined) getBody(String(model)).catch(() => {});
+      if (model) getBody(model).catch(() => {});
     }
   }
 }

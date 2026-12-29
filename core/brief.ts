@@ -43,7 +43,7 @@ export function writeGameBrief({ story, library }: Pick<Project, "story" | "libr
   const about = story.wanted?.[`games/${name}`];
   const results = gives.map((value) => {
     const start = story.values[value]?.start;
-    const told = outcomes(story, value).join(", ");
+    const told = outcomes(story, plays.find((play) => play.value === value)!).join(", ");
     return `- The result goes to \`${value}\` (${story.values[value]?.label ?? humanize(value)}). Give ${typeof start === "boolean" ? "`true` when the player wins and `false` when they lose" : typeof start === "string" ? "a text" : "a number"}.${typeof start === "number" && told ? ` The story asks about these: ${told}.` : ""}`;
   });
   const art = [...Object.keys(library.places).map((place) => `places/${place}`), ...Object.entries(library.people).flatMap(([who, faces]) => Object.keys(faces).map((face) => `people/${who}/${face}`)), ...Object.keys(library.items).map((item) => `items/${item}`)];
@@ -52,7 +52,7 @@ export function writeGameBrief({ story, library }: Pick<Project, "story" | "libr
 The game: ${humanize(name)}. ${about || "I will say what it should be like."}
 
 How it has to be:
-- One HTML file, called \`${name}.html\`, with its own CSS and JavaScript inside. Nothing from the internet: no libraries, fonts or pictures by address.
+- One HTML file, called \`${name}.html\`, with its own CSS and JavaScript inside. Nothing from the internet, which the engine keeps out: no libraries, fonts or pictures by address.
 - It fills whatever screen it gets, a phone standing up or a computer, and is played by touch, mouse or keyboard.
 - It is short, about a minute, and shows in one line what to do.
 - When it is over, it calls \`sora.end(result)\`, once. The story goes on from there.
@@ -77,6 +77,8 @@ export function writeBrief(project: Project, format: string): string {
   const { scenes, ...settings } = project.story;
   const blank = isBlank(project.story);
   const scripts = writeScript(scenes);
+  // Longer than any other in there, so nothing in the story closes it.
+  const fence = "`".repeat(Math.max(3, ...[...scripts.matchAll(/`+/g)].map(([ticks]) => ticks.length + 1)));
   // A game is written in another chat, which gets a text of its own.
   const guide = format.replace(/\n## Making a game\n[\s\S]*/, "\n").replace(/ see \[Making a game\]\([^)]*\)/, " describe it in `wanted`");
   return `You are helping to write a visual novel for Sora Engine, where a story is plain text. Below are how a story is written, and the story as it is now. Wait for what I ask.
@@ -99,7 +101,7 @@ ${JSON.stringify(blank ? { ...settings, start: undefined } : settings, null, 2)}
 
 ${writeNames(project)}
 
-${blank ? "No scene is written yet." : scripts.length <= ROOM ? `\`\`\`\n${scripts}\`\`\`` : `It is too long to show whole. These are its scenes, and where each one goes:\n${writeMap(project.story)}`}
+${blank ? "No scene is written yet." : scripts.length <= ROOM ? `${fence}\n${scripts}${fence}` : `It is too long to show whole. These are its scenes, and where each one goes:\n${writeMap(project.story)}`}
 `;
 }
 
@@ -130,11 +132,21 @@ export function readAnswer(text: string): Answer {
     }
     const start = part.search(/^\s*(\/\/|==)/m);
     if (start < 0) continue;
-    const { scenes, problems } = parseScript(part.slice(start), "answer");
+    const { scenes, problems } = readWhole(part.slice(start));
     Object.assign(answer.scenes, scenes);
     answer.problems.push(...problems);
   }
   return answer;
+}
+
+/** Reads scenes with what could not be understood as notes in its place, so none of it gets lost. */
+function readWhole(text: string): Pick<Answer, "scenes" | "problems"> {
+  const { scenes, marks, problems } = parseScript(text, "answer");
+  const understood = new Set(Object.values(marks).flatMap(({ scene, steps, choices, go }) => [scene, ...steps, ...choices, ...go]));
+  const lost = new Set(problems.filter(({ line }) => !understood.has(line)).map(({ line }) => line));
+  if (!lost.size) return { scenes, problems };
+  const lines = text.split(/\r?\n/).map((line, index) => (lost.has(index + 1) ? line.replace(/\S.*/, "// $&") : line));
+  return { scenes: parseScript(lines.join("\n"), "answer").scenes, problems };
 }
 
 /** Puts an answer into a story. New scenes go into the script of the scene before them. */

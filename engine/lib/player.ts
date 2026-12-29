@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { create } from "zustand";
 import { keptFrom } from "@core/explore.ts";
-import { advance, answer, canResume, choose, currentLine, fill, plain, start, waitingFor } from "@core/run.ts";
+import { advance, answer, canResume, choose, currentLine, fill, plain, resume, start, waitingFor } from "@core/run.ts";
 import type { Choice, Cue, Progress, Turn, Value } from "@core/types.ts";
 import { files } from "@/story/files";
 import packed from "@/story/story.json";
@@ -39,6 +39,8 @@ interface Player {
   progress: Progress | null;
   /** What happened on the way to this line. Changes on every step, even when empty. */
   cues: Cue[];
+  /** Counts the lines, games and questions. The same one again, as when a scene goes back to its start, is a new turn. */
+  turn: number;
   past: Moment[];
   /** The player came back to this line, so it does not get typed again. */
   again: boolean;
@@ -90,7 +92,7 @@ export const usePlayer = create<Player>((set, get) => {
   };
 
   const show = ({ progress, cues }: Turn, past: Moment[], again = false) => {
-    const { bundle, endings, seen, notices, progress: before } = get();
+    const { bundle, endings, seen, notices, turn, progress: before } = get();
     if (before?.scene !== progress.scene) prepare(bundle, progress.scene);
     const auto = progress.ended ? null : snapshot(progress, past);
     const mark = lineKey(bundle, progress);
@@ -98,6 +100,7 @@ export const usePlayer = create<Player>((set, get) => {
       screen: "game",
       progress,
       cues,
+      turn: turn + 1,
       again,
       past: past.slice(-MEMORY),
       auto,
@@ -123,7 +126,7 @@ export const usePlayer = create<Player>((set, get) => {
 
   const readPreview = (): Bundle | null => {
     try {
-      const bundle = JSON.parse(window.localStorage.getItem(PREVIEW) ?? "null") as Bundle | null;
+      const bundle = JSON.parse(window.sessionStorage.getItem(PREVIEW) ?? "null") as Bundle | null;
       return bundle?.story?.scenes && bundle.library && bundle.files ? bundle : null;
     } catch {
       return null;
@@ -137,6 +140,7 @@ export const usePlayer = create<Player>((set, get) => {
     screen: "title",
     progress: null,
     cues: [],
+    turn: 0,
     past: [],
     again: false,
     notices: [],
@@ -178,7 +182,11 @@ export const usePlayer = create<Player>((set, get) => {
         return set({ ready: true });
       }
       const { story } = get().bundle;
-      const fits = (save: Save | null) => (save && canResume(story, save.progress) ? { ...save, past: (save.past ?? []).filter((moment) => canResume(story, moment.progress)) } : null);
+      /** The story may have changed since. A save goes on from the line it was on, wherever that is now. */
+      const fits = (save: Save | null): Save | null => {
+        const progress = save && resume(story, save.progress, save.line);
+        return progress && { ...save, progress, past: (save.past ?? []).filter((moment) => canResume(story, moment.progress)) };
+      };
       const [auto, saves, seen, endings, kept] = await Promise.all([
         recall<Save | null>("auto", null),
         recall<(Save | null)[]>("saves", []),

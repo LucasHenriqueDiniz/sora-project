@@ -6,7 +6,9 @@ export default function GameRoom({ page, onMessage }: { page: string; title: str
   return (
     <WebView
       source={{ html: page }}
-      originWhitelist={["about:*"]}
+      // An address left out of this list would open in the browser of the phone. All are in, and none loads.
+      originWhitelist={["*"]}
+      onShouldStartLoadWithRequest={({ url }) => url.startsWith("about:")}
       onMessage={(event) => onMessage(event.nativeEvent.data)}
       mediaPlaybackRequiresUserAction={false}
       setSupportMultipleWindows={false}

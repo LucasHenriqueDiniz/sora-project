@@ -169,18 +169,12 @@ const commands: Record<string, () => void | Promise<void>> = {
   async photo() {
     const folder = findStory();
     const project = loadProject(folder);
-    const game = path.join(root, "out", `${path.basename(folder)}-photo.html`);
-    writeSafely(game, await makeGame(folder, project, { ...findLine(project), values: givenValues(project) }));
-    const png = path.resolve(options.png ?? game.replace(/\.html$/, ".png"));
-    try {
-      await withBrowser(async (open) => {
-        const page = await open(pathToFileURL(game).href, options.phone ? { width: 390, height: 844, scale: 2 } : { width: 1280, height: 720 });
-        await settle(page);
-        writeSafely(png, await page.picture());
-      });
-    } finally {
-      fs.rmSync(game, { force: true });
-    }
+    const game = await makeGame(folder, project, { ...findLine(project), values: givenValues(project) });
+    const png = path.resolve(options.png ?? path.join(root, "out", `${path.basename(folder)}-photo.png`));
+    await look(game, options.phone ? { width: 390, height: 844, scale: 2 } : { width: 1280, height: 720 }, async (page) => {
+      await settle(page);
+      writeSafely(png, await page.picture());
+    });
     console.log(png);
   },
 
@@ -225,22 +219,16 @@ const commands: Record<string, () => void | Promise<void>> = {
     const model = library.models[who];
     if (!model) throw new Error(who ? `${who} has no 3D body: people/${who}/model.vrm. ${suggest(who, Object.keys(library.models))}` : "Say who: node sora.ts faces rin");
     const script = playerFile("body.js");
-    const page = path.join(root, "out", "faces.html");
-    writeSafely(page, `<!doctype html><meta charset="utf-8"><script src="${pathToFileURL(script).href}"></script><script>const body=soraBody(${JSON.stringify(linkTo(folder)(model))});body.catch(()=>{})</script>`);
-    try {
-      await withBrowser(async (open) => {
-        const tab = await open(pathToFileURL(page).href, { width: 900, height: 1300 });
-        for (const mood of Object.keys(MOODS)) {
-          for (const part of [undefined, "talk", "blink"]) {
-            const data = await tab.run<string>(`body.then((one)=>one.photograph(${JSON.stringify(mood)},${JSON.stringify(part)}))`);
-            writeSafely(path.join(folder, "people", who, `${mood}${part ? `-${part}` : ""}.png`), Buffer.from(data.split(",")[1], "base64"));
-          }
-          console.log(`people/${who}/${mood}.png`);
+    const html = `<!doctype html><meta charset="utf-8"><script src="${pathToFileURL(script).href}"></script><script>const body=soraBody(${JSON.stringify(linkTo(folder)(model))});body.catch(()=>{})</script>`;
+    await look(html, { width: 900, height: 1300 }, async (page) => {
+      for (const mood of Object.keys(MOODS)) {
+        for (const part of [undefined, "talk", "blink"]) {
+          const data = await page.run<string>(`body.then((one)=>one.photograph(${JSON.stringify(mood)},${JSON.stringify(part)}))`);
+          writeSafely(path.join(folder, "people", who, `${mood}${part ? `-${part}` : ""}.png`), Buffer.from(data.split(",")[1], "base64"));
         }
-      });
-    } finally {
-      fs.rmSync(page, { force: true });
-    }
+        console.log(`people/${who}/${mood}.png`);
+      }
+    });
   },
 
   async pack() {
@@ -255,14 +243,26 @@ const linkTo = (folder: string) => (file: string) => pathToFileURL(path.join(fol
 /** Longer than this and an AI sees the picture too small to read it. */
 const TALL = 1500;
 
+/** Opens a page out of sight, from a file of its own, so two commands at the same time never see each other's. */
+async function look(html: string, size: Size, use: (page: Page) => Promise<void>) {
+  const file = path.join(root, "out", `page-${process.pid}.html`);
+  writeSafely(file, html);
+  try {
+    await withBrowser(async (open) => use(await open(pathToFileURL(file).href, size)));
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+}
+
 /** Leaves a page to be opened, or pictures of it with `--png`: more than one when it is long. */
 async function show(name: string, html: string, width: number, cuts: number[] = []) {
-  const file = path.join(root, "out", `${name}.html`);
-  writeSafely(file, html);
-  if (!options.png) return console.log(file);
+  if (!options.png) {
+    const file = path.join(root, "out", `${name}.html`);
+    writeSafely(file, html);
+    return console.log(file);
+  }
   const png = path.resolve(options.png);
-  await withBrowser(async (open) => {
-    const page = await open(pathToFileURL(file).href, { width, height: 900 } satisfies Size);
+  await look(html, { width, height: 900 }, async (page) => {
     await page.until("[...document.images].every((image) => image.complete)", "The pictures");
     const height = await page.run<number>("document.documentElement.scrollHeight");
     const parts: { from: number; to: number }[] = [];
@@ -299,13 +299,44 @@ function playerFile(name: string): string {
     return stat.isDirectory() ? Math.max(0, ...fs.readdirSync(file).map((one) => newest(path.join(file, one)))) : stat.mtimeMs;
   };
   const code = Math.max(...["App.tsx", "app.json", "metro.config.js", "package.json", "assets", "body", "components", "constants", "lib"].map((one) => newest(path.join(engine, one))), newest(path.join(root, "core")));
-  if (newest(stamp) < code) {
+  const old = () => newest(stamp) < code;
+  if (old()) {
     if (!fs.existsSync(path.join(engine, "node_modules"))) throw new Error("The engine is not installed yet. Run npm install inside engine/ once.");
-    console.error("Building the engine. This takes a few minutes the first time.");
-    const built = spawnSync("node scripts/build-player.mjs", { cwd: path.join(root, "editor"), shell: true, stdio: ["ignore", "ignore", "inherit"] });
-    if (built.status) throw new Error("The engine could not be built. See why with npm run build:player inside editor/.");
+    alone(() => {
+      if (!old()) return;
+      console.error("Building the engine. This takes a few minutes the first time.");
+      const built = spawnSync("node scripts/build-player.mjs", { cwd: path.join(root, "editor"), shell: true, stdio: ["ignore", "ignore", "inherit"] });
+      if (built.status) throw new Error("The engine could not be built. See why with npm run build:player inside editor/.");
+    });
   }
   return path.join(folder, name);
+}
+
+/** Two commands at the same time would build the engine over each other. The second one waits here. */
+function alone(work: () => void) {
+  const lock = path.join(root, "out", "building.lock");
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  for (;;) {
+    try {
+      fs.writeFileSync(lock, String(process.pid), { flag: "wx" });
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    try {
+      if (Date.now() - fs.statSync(lock).mtimeMs > 20 * 60_000) throw new Error("Nothing takes this long.");
+      process.kill(Number(fs.readFileSync(lock, "utf8")), 0);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+    } catch {
+      // Whoever had it is gone.
+      fs.rmSync(lock, { force: true });
+    }
+  }
+  try {
+    work();
+  } finally {
+    fs.rmSync(lock, { force: true });
+  }
 }
 
 const makeGame = (folder: string, project: Project, at?: At) =>

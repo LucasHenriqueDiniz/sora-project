@@ -2,12 +2,13 @@ import { autocompletion, type CompletionContext } from "@codemirror/autocomplete
 import { json } from "@codemirror/lang-json";
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
-import { EditorView } from "@codemirror/view";
+import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import CodeMirror, { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { FileText, Plus, Settings2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BUILT_IN } from "@core/games.ts";
+import { changes } from "@core/merge.ts";
 import { MOODS } from "@core/moods.ts";
 import { COMMANDS, slug } from "@core/script.ts";
 import { LIGHTS, MOVES, SPOTS, TRANSITIONS, WEATHERS } from "@core/types.ts";
@@ -97,17 +98,52 @@ function complete(context: CompletionContext) {
   return null;
 }
 
+/** The editor of text only has one kind of line break. A file written on Windows may have the other. */
+const lined = (text: string) => text.replace(/\r\n/g, "\n");
+
+/** Changes only the lines that are not the same, so the cursor stays where it is. */
+function bringIn(view: EditorView, text: string) {
+  const [before, after] = [view.state.doc.toString().split("\n"), text.split("\n")];
+  const { doc } = view.state;
+  const start = (line: number) => (line < before.length ? doc.line(line + 1).from : doc.length);
+  const edits = changes(before, after).map(({ a: [from, to], b }) => {
+    const lines = after.slice(...b);
+    // The last lines have no line break after them, but the one before.
+    if (to < before.length) return { from: start(from), to: start(to), insert: lines.map((line) => `${line}\n`).join("") };
+    return from ? { from: start(from) - (from < before.length ? 1 : 0), to: doc.length, insert: lines.map((line) => `\n${line}`).join("") } : { from: 0, to: doc.length, insert: lines.join("\n") };
+  });
+  if (edits.length) view.dispatch({ changes: edits });
+}
+
 /** The story as text, with its picture on the right following the cursor. */
 export default function ScriptView() {
-  const { texts, file, jump, problems, type, cursor } = useStudio();
+  const { texts, file, jump, problems } = useStudio();
   const [naming, setNaming] = useState(false);
   const editor = useRef<ReactCodeMirrorRef>(null);
   const [ready, setReady] = useState(0);
+  const text = lined(texts[file] ?? "");
   const scripts = Object.keys(texts).filter((name) => name.endsWith(".vn")).sort();
   const extensions = useMemo(
     () => [...(file.endsWith(".vn") ? [language, autocompletion({ override: [complete] })] : [json()]), syntaxHighlighting(colors), lintGutter(), EditorView.lineWrapping],
     [file]
   );
+
+  // What changed somewhere else, or came back with Undo.
+  useLayoutEffect(() => {
+    const view = editor.current?.view;
+    if (view) bringIn(view, text);
+  }, [text, file, ready]);
+  const onChange = useCallback(
+    (now: string) => {
+      const { texts, type } = useStudio.getState();
+      const before = texts[file] ?? "";
+      if (now !== lined(before)) type(file, before.includes("\r\n") ? now.replace(/\n/g, "\r\n") : now);
+    },
+    [file]
+  );
+  const onUpdate = useCallback((update: ViewUpdate) => {
+    if (update.selectionSet || update.docChanged) useStudio.getState().cursor(update.state.doc.lineAt(update.state.selection.main.head).number);
+  }, []);
 
   useEffect(() => {
     const view = editor.current?.view;
@@ -153,16 +189,14 @@ export default function ScriptView() {
         <CodeMirror
           key={file}
           ref={editor}
-          value={texts[file] ?? ""}
+          value={text}
           theme="none"
           height="100%"
           basicSetup={{ foldGutter: false, autocompletion: false, highlightActiveLine: true }}
           extensions={extensions}
           onCreateEditor={() => setReady((times) => times + 1)}
-          onChange={(text) => type(file, text)}
-          onUpdate={(update) => {
-            if (update.selectionSet || update.docChanged) cursor(update.state.doc.lineAt(update.state.selection.main.head).number);
-          }}
+          onChange={onChange}
+          onUpdate={onUpdate}
         />
       </div>
       <aside className="inspector">
@@ -201,7 +235,8 @@ rin: Only if. [if money >= 10]
 function NewScript({ onClose }: { onClose: () => void }) {
   const { texts, project, type } = useStudio();
   const [name, setName] = useState("");
-  const number = Object.keys(texts).filter((file) => file.endsWith(".vn")).length + 1;
+  // One past the last, so it never takes the place of a file that is there.
+  const number = Math.max(0, ...Object.keys(texts).map((file) => Number(/^scenes\/(\d+)/.exec(file)?.[1] ?? 0))) + 1;
   const file = slug(name, "-") && `${String(number).padStart(2, "0")}-${slug(name, "-")}`;
   return (
     <Dialog title="New script" onClose={onClose}>

@@ -1,6 +1,6 @@
-import { everyTest } from "./run.ts";
+import { everyStep, everyTest } from "./run.ts";
 import { humanize } from "./script.ts";
-import type { Play, Story, Value } from "./types.ts";
+import type { Ask, Play, Story, Value } from "./types.ts";
 
 /**
  * Games in the middle of a story. Each one is a web page of its own, in a single file. The
@@ -24,10 +24,13 @@ export interface GameSetup {
 const STYLE =
   ":root{--ink:#17122b;--night:#221a3d;--dusk:#35295c;--cream:#fff3e6;--haze:#c3b6dc;--coral:#ff9b73;--sky:#a9e4dd}*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:72px 20px 24px;background:rgba(23,18,43,.72);color:var(--cream);font:600 18px/1.4 Nunito,ui-rounded,system-ui,sans-serif;text-align:center;user-select:none;touch-action:manipulation}h1{margin:0;font-size:26px}p{margin:0;color:var(--haze)}button{min-height:52px;padding:10px 26px;border:0;border-radius:26px;background:var(--cream);color:var(--ink);font:inherit;cursor:pointer}button:hover,button:focus-visible{background:var(--coral);outline:0}";
 
+/** Nothing comes from outside the page nor goes out of it. A game that needs the internet stops here, and not on the phone of a player. */
+const SHUT = `<meta http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' 'unsafe-eval' data: blob:">`;
+
 /** Puts a game and what it needs in one page. Its own style comes later, so it wins. */
 export function gamePage(html: string, setup: GameSetup): string {
   const data = JSON.stringify(setup).replaceAll("<", "\\u003c");
-  const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${STYLE}</style><script>(()=>{const setup=${data};let over=false;const send=(what)=>{const text=JSON.stringify(what);window.ReactNativeWebView?window.ReactNativeWebView.postMessage(text):parent.postMessage(text,"*")};window.sora={values:setup.values,options:setup.options,wants:setup.wants,language:setup.language,art:(name)=>setup.art[name],end:(result=true)=>{if(!over){over=true;send({sora:"game",result})}}};addEventListener("error",(event)=>send({sora:"game",error:event.message}))})()</script>`;
+  const head = `<meta charset="utf-8">${SHUT}<meta name="viewport" content="width=device-width,initial-scale=1"><style>${STYLE}</style><script>(()=>{const setup=${data};let over=false;const send=(what)=>{const text=JSON.stringify(what);window.ReactNativeWebView?window.ReactNativeWebView.postMessage(text):parent.postMessage(text,"*")};window.sora={values:setup.values,options:setup.options,wants:setup.wants,language:setup.language,art:(name)=>setup.art[name],end:(result=true)=>{if(!over){over=true;send({sora:"game",result})}}};addEventListener("error",(event)=>send({sora:"game",error:event.message}))})()</script>`;
   const at = /<head[^>]*>/i.exec(html) ?? /<html[^>]*>/i.exec(html) ?? /^\s*<!doctype[^>]*>/i.exec(html);
   if (!at) return `<!doctype html>${head}${html}`;
   const end = at.index + at[0].length;
@@ -37,14 +40,21 @@ export function gamePage(html: string, setup: GameSetup): string {
 /** The art and sound a game takes from the story: `places/street`, `people/rin/happy`. */
 export const artOf = (html: string): string[] => [...new Set([...html.matchAll(/sora\.art\(\s*["'`]([\w/-]+)["'`]\s*\)/g)].map((match) => match[1]))];
 
-/** What a value can turn out to be, as far as the story cares: each side of everything it compares it with. */
-export function outcomes(story: Story, name: string | undefined): Value[] {
+/** What a game or a question can give back, as far as the story cares. */
+export function outcomes(story: Story, stop: Play | Ask): Value[] {
+  const name = stop.do === "play" ? stop.value : stop.name;
   const start = story.values[name ?? ""]?.start;
   if (name === undefined || start === undefined) return [];
   if (typeof start === "boolean") return [true, false];
   const tests = everyTest(story).filter((test) => test.name === name);
   if (typeof start === "string") return [...new Set([...tests.map((test) => test.value), start || "Alex"])];
-  const near = tests.flatMap(({ is, value }) => (is === ">=" || is === "<" ? [Number(value), Number(value) - 1] : [Number(value), Number(value) + 1]));
+  if (stop.do === "play" && BUILT_IN[stop.game]) {
+    const most = BUILT_IN[stop.game].most(stop.options ?? {});
+    return Array.from({ length: most + 1 }, (_, at) => most - at);
+  }
+  // Each side of everything the story compares it with, whatever gets added to it on the way there.
+  const added = [0, ...everyStep(story).flatMap((step) => (step.do === "set" && step.name === name && step.how !== "=" ? Number(step.value) * (step.how === "+" ? 1 : -1) : []))];
+  const near = tests.flatMap(({ is, value }) => [Number(value), Number(value) + (is === ">=" || is === "<" ? -1 : 1)]).flatMap((edge) => added.map((more) => edge - more));
   return [...new Set(near.length ? near : [1])].sort((a, b) => b - a);
 }
 
@@ -54,8 +64,9 @@ export const writeOutcome = (name: string | undefined, value: Value) => `${name}
 const say = (words: Record<string, Record<string, string>>) => `const say=(${JSON.stringify(words)})[sora.language]||${JSON.stringify(words.en)};`;
 
 /** The games that come with the engine. A file with the same name in `games/` takes their place. */
-export const BUILT_IN: Record<string, { about: string; html: string }> = {
+export const BUILT_IN: Record<string, { about: string; most: (options: Record<string, Value>) => number; html: string }> = {
   timing: {
+    most: ({ rounds }) => Number(rounds) || 3,
     about: "Stop the light inside the mark. Options: level, from 1 to 5, and rounds. Gives how many went in, or if at least half did.",
     html: `<h1 id="t"></h1><div id="bar"><i id="zone"></i><b id="needle"></b></div><p id="dots"></p><button id="go"></button>
 <style>#bar{position:relative;width:min(560px,100%);height:58px;border-radius:29px;background:var(--dusk);overflow:hidden}#zone{position:absolute;top:0;bottom:0;background:var(--sky)}#needle{position:absolute;top:0;bottom:0;width:8px;margin-left:-4px;border-radius:4px;background:var(--coral)}#dots{font-size:26px;letter-spacing:8px}.hit #zone{background:#fff}.miss #bar{animation:s .3s}@keyframes s{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}</style>
@@ -74,6 +85,7 @@ $("go").onclick=stop;addEventListener("keydown",(e)=>{if(e.key===" "||e.key==="E
 (function draw(){if(!still)$("needle").style.left=at()*100+"%";requestAnimationFrame(draw)})();next();</script>`,
   },
   memory: {
+    most: ({ pairs }) => Math.min(10, Math.max(2, Number(pairs) || 6)),
     about: "Find the pairs before the time is up. Options: pairs, from 2 to 10, and time in seconds. Gives how many pairs were found, or if all were.",
     html: `<h1 id="t"></h1><div id="cards"></div><div id="time"><i id="left"></i></div>
 <style>#cards{display:grid;gap:10px;width:min(560px,100%)}#cards button{aspect-ratio:1;min-height:0;padding:0;border-radius:16px;background:var(--dusk);font-size:clamp(24px,8vw,44px);color:transparent}#cards button.up{background:var(--cream);color:initial}#cards button.found{opacity:.45}#time{width:min(560px,100%);height:10px;border-radius:5px;background:var(--dusk);overflow:hidden}#left{display:block;height:100%;background:var(--sky)}</style>
@@ -87,6 +99,7 @@ const [a,b]=open;if(a.textContent===b.textContent){a.className=b.className="up f
 (function draw(){const left=1-(Date.now()-began)/1000/time;document.getElementById("left").style.width=Math.max(0,left)*100+"%";if(left<=0)finish();else if(!over)requestAnimationFrame(draw)})();</script>`,
   },
   code: {
+    most: ({ tries }) => Number(tries) || 3,
     about: "Enter the right code or word: a lock, a password. Options: answer, tries, and hint. Gives if it opened, or the tries that were left.",
     html: `<h1 id="t"></h1><p id="hint"></p><output id="seen"></output><div id="keys"></div><p id="tries"></p>
 <style>#seen{min-width:220px;min-height:60px;padding:12px 20px;border-radius:16px;background:var(--night);font-size:30px;letter-spacing:8px}#keys{display:grid;grid-template-columns:repeat(3,76px);gap:12px}#keys button{height:62px;padding:0;font-size:22px}input{width:min(340px,100%);padding:14px 18px;border:0;border-radius:16px;background:var(--night);color:var(--cream);font:inherit;font-size:22px;text-align:center}.wrong #seen,.wrong input{animation:s .3s;color:var(--coral)}@keyframes s{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}</style>
@@ -108,9 +121,10 @@ if(number)show();else $("tries").textContent=say.left+tries;</script>`,
 };
 
 /** Stands in for a game nobody made yet: the story goes on with the result the player picks. */
-export function standInGame(story: Story, { game, value }: Play): string {
+export function standInGame(story: Story, play: Play): string {
+  const { game, value } = play;
   const safe = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
   const label = safe(story.values[value ?? ""]?.label ?? humanize(value ?? ""));
-  const results = outcomes(story, value).map((one) => `<button onclick="sora.end(${safe(JSON.stringify(one))})">${label}: ${safe(String(one))}</button>`);
+  const results = outcomes(story, play).map((one) => `<button onclick="sora.end(${safe(JSON.stringify(one))})">${label}: ${safe(String(one))}</button>`);
   return `<h1>${safe(humanize(game))}</h1><p style="max-width:460px">${safe(story.wanted?.[`games/${game}`] ?? "A game will go here.")}</p>${results.join("") || '<button onclick="sora.end()">Go on</button>'}`;
 }

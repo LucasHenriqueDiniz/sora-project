@@ -5,14 +5,14 @@ import { getBody, type Body } from "@/lib/body";
 export const MODEL = { width: 820, height: 1300 };
 
 /** Someone in 3D. The body lives on when they leave, so coming back takes no time. */
-export default function Model({ file, face, talking }: { file: number | string; face?: string; talking: boolean }) {
+export default function Model({ file, face, talking }: { file: string; face?: string; talking: boolean }) {
   const room = useRef<View>(null);
   const [body, setBody] = useState<Body | null>(null);
 
   useEffect(() => {
     let here = true;
     let shown: Body | null = null;
-    getBody(String(file)).then(
+    getBody(file).then(
       (found) => {
         if (!here) return;
         shown = found;

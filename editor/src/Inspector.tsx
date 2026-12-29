@@ -36,7 +36,7 @@ import { LIGHTS, MOVES, SPOTS, TRANSITIONS, WEATHERS, type Condition, type Go, t
 import { library, nameOf, peopleOptions, placesNow } from "./art";
 import { Moment, momentAt } from "./Moment";
 import { freeName, useStudio } from "./store";
-import { ConditionFields, FacePick, Field, GamePick, NumberInput, PersonPick, Pick, PlacePick, sceneOptions, SoundPick, TextArea, TextInput, ValueInput, ValuePick } from "./ui";
+import { ConditionFields, FacePick, Field, GamePick, NumberInput, PersonPick, Pick, PlacePick, sceneOptions, SoundPick, TextArea, TextInput, useKeys, ValueInput, ValuePick } from "./ui";
 
 type Change = (apply: (scene: Scene) => void, key?: string) => void;
 
@@ -139,6 +139,11 @@ function Head({ id, scene, change }: SectionProps) {
       <p className="hint">
         <code>{id}</code> in {scene.file}.vn
       </p>
+      {[...(scene.above ?? []), ...(scene.below ?? [])].map((note, index) => (
+        <p key={index} className="hint scene-note">
+          <StickyNote size={13} /> {note}
+        </p>
+      ))}
       <div className="row pair">
         {(
           [
@@ -205,6 +210,7 @@ export function AddStep({ kinds, onAdd, label = "Something else" }: { kinds: Ste
 function Steps({ id, scene, change }: SectionProps) {
   const { project, step: current, select } = useStudio();
   const [focus, setFocus] = useState<number | null>(null);
+  const keys = useKeys(scene.steps);
 
   const add = (at: number, step: Step) => {
     change((draft) => draft.steps.splice(at, 0, step));
@@ -223,7 +229,7 @@ function Steps({ id, scene, change }: SectionProps) {
       <ol className="steps">
         {scene.steps.map((step, index) => (
           <StepRow
-            key={index}
+            key={keys[index]}
             step={step}
             current={index === current}
             focus={focus === index}
@@ -231,7 +237,8 @@ function Steps({ id, scene, change }: SectionProps) {
             last={index === scene.steps.length - 1}
             onFocus={() => {
               if (index !== current) select(id, index);
-              if (focus !== index) setFocus(null);
+              // Only once. Later this place in the list may be of another line.
+              setFocus(null);
             }}
             onChange={(next, key) => change((draft) => (draft.steps[index] = next), key && `step-${index}-${key}`)}
             onMove={(by) => {
@@ -605,10 +612,11 @@ const QUIET: Step["do"][] = ["set", "notice", "sound", "later", "note"];
 function Choices({ id, scene, change }: SectionProps) {
   const { addScene } = useStudio();
   const choices = scene.choices ?? [];
+  const keys = useKeys(choices);
   return (
     <>
       {choices.map((choice, index) => (
-        <div className="box" key={index}>
+        <div className="box" key={keys[index]}>
           <div className="row">
             <TextInput
               aria-label={`Choice ${index + 1}`}

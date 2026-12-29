@@ -171,16 +171,17 @@ export function artPage(project: Told, link: Link): Sheet["html"] {
   const { story } = project;
   const all = listArt(project);
   const last = (piece: Piece) => piece.path.split("/").pop()!;
+  const name = (piece: Piece) => `<b>${escape(last(piece))}</b>`;
   const inside = (folder: string) => all.filter((piece) => piece.folder === folder);
   const caption = (piece: Piece) => (piece.file ? (piece.uses ? `used ${piece.uses}×` : "not used") : piece.spare ? "shown by a mark" : `to make${piece.about ? `: ${escape(piece.about)}` : ""}`);
-  const card = (piece: Piece, picture: string, kind: string) => `<figure class="${kind}${piece.file || piece.spare ? "" : " missing"}"><img src="${picture}" alt=""><figcaption><b>${last(piece)}</b> ${caption(piece)}</figcaption></figure>`;
+  const card = (piece: Piece, picture: string, kind: string) => `<figure class="${kind}${piece.file || piece.spare ? "" : " missing"}"><img src="${picture}" alt=""><figcaption>${name(piece)} ${caption(piece)}</figcaption></figure>`;
   const section = (title: string, cards: string[]) => (cards.length ? `<section><h2>${title}</h2><div class="row">${cards.join("")}</div></section>` : "");
   const people = [...new Set(inside("people").map((piece) => piece.path.split("/")[1]))].map((who) => {
     const faces = all.filter((piece) => piece.path.startsWith(`people/${who}/`));
-    return section(`${escape(story.people[who]?.name ?? who)} <code>${who}</code>${project.library.models[who] ? " <small>has a 3D body</small>" : ""}`, faces.map((piece) => card(piece, personPicture(project, who, last(piece), link), "person")));
+    return section(`${escape(story.people[who]?.name ?? who)} <code>${escape(who)}</code>${project.library.models[who] ? " <small>has a 3D body</small>" : ""}`, faces.map((piece) => card(piece, personPicture(project, who, last(piece), link), "person")));
   });
   const names = (["games", "music", "sounds", "voices"] as const).map((folder) => {
-    const pieces = inside(folder).map((piece) => `<li${piece.file ? "" : ' class="missing"'}><b>${last(piece)}</b> ${caption(piece)}</li>`);
+    const pieces = inside(folder).map((piece) => `<li${piece.file ? "" : ' class="missing"'}>${name(piece)} ${caption(piece)}</li>`);
     return pieces.length ? `<section><h2>${humanize(folder)}</h2><ul>${pieces.join("")}</ul></section>` : "";
   });
   return page(
