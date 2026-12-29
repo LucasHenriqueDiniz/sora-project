@@ -1,10 +1,12 @@
 import { Asset } from "expo-asset";
+import * as FileSystem from "expo-file-system";
 import { useEffect, useState } from "react";
 import { Image, Platform, type ImageSourcePropType } from "react-native";
 import { facePath } from "@core/project.ts";
 import { exits } from "@core/check.ts";
-import { GAME } from "@core/export.ts";
+import { FILE, GAME, TYPES, type At } from "@core/export.ts";
 import type { Library, Story } from "@core/types.ts";
+import { getBody } from "./body";
 
 /**
  * The story being played and its files. They come packed inside the app, or from the
@@ -15,20 +17,34 @@ export interface Bundle {
   library: Library;
   /** By path inside the story: a packed file, or an address. */
   files: Record<string, number | string>;
+  /** Opens at one line, for whoever wants to look at it. */
+  at?: At;
 }
 
 /** The story of an exported game, which comes inside its page. */
 export function readGame(): Bundle | null {
   const text = Platform.OS === "web" ? document.getElementById(GAME)?.textContent : null;
   if (!text) return null;
-  const bundle = JSON.parse(text) as { story: Story; library: Library; files: Record<string, string> };
-  return { ...bundle, files: Object.fromEntries(Object.entries(bundle.files).map(([file, data]) => [file, toAddress(data)])) };
+  const files: Record<string, string> = {};
+  document.querySelectorAll(`[${FILE}]`).forEach((element) => {
+    let address: string | undefined;
+    // A long game has hundreds of megabytes in here, so nothing opens before its time.
+    const get = () => {
+      address ??= toAddress(element.textContent!);
+      element.remove();
+      return address;
+    };
+    Object.defineProperty(files, element.getAttribute(FILE)!, { enumerable: true, get });
+  });
+  return { ...(JSON.parse(text) as Omit<Bundle, "files">), files };
 }
 
 /** A short address instead of the whole picture, which would be copied around on every use. */
 function toAddress(data: string): string {
   const [head, letters] = data.split(",");
-  const bytes = Uint8Array.from(atob(letters), (letter) => letter.charCodeAt(0));
+  const inside = atob(letters);
+  const bytes = new Uint8Array(inside.length);
+  for (let at = 0; at < inside.length; at++) bytes[at] = inside.charCodeAt(at);
   return URL.createObjectURL(new Blob([bytes], { type: /^data:(.*?);/.exec(head)?.[1] }));
 }
 
@@ -40,14 +56,39 @@ export const placeFile = ({ library, files }: Bundle, place: string | null | und
 
 export const faceFile = ({ library, files }: Bundle, who: string, face?: string): number | string | undefined => files[facePath(library, who, face) ?? ""];
 
+/** The 3D body of someone, where the engine can show one. */
+export const modelFile = ({ library, files }: Bundle, who: string): number | string | undefined => (Platform.OS === "web" ? files[library.models[who]] : undefined);
+
+/** What a game is made of: its page as text, and pictures and sounds that travel inside it. */
+export async function readText(file: number | string): Promise<string> {
+  if (typeof file === "string") return (await fetch(file)).text();
+  return FileSystem.readAsStringAsync(await local(file));
+}
+export async function readData(file: number | string): Promise<string> {
+  if (typeof file === "string") {
+    const blob = await (await fetch(file)).blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+  const { type } = Asset.fromModule(file);
+  return `data:${TYPES[type]};base64,${await FileSystem.readAsStringAsync(await local(file), { encoding: "base64" })}`;
+}
+const local = async (file: number) => (await Asset.fromModule(file).downloadAsync()).localUri!;
+
 /** Every picture a scene uses. */
 function pictures(bundle: Bundle, id: string): (number | string)[] {
   const scene = bundle.story.scenes[id];
   if (!scene) return [];
+  const { library, files } = bundle;
   const found = scene.steps.flatMap((step) => {
     if (step.do === "place") return [placeFile(bundle, step.place)];
-    if (step.do === "show" || (step.do === "say" && step.who)) return [faceFile(bundle, step.who!, step.face)];
-    return [];
+    if (step.do !== "show" && (step.do !== "say" || !step.who)) return [];
+    const path = facePath(library, step.who!, step.face) ?? "";
+    return [path, library.moving[path]?.talk, library.moving[path]?.blink].map((one) => files[one ?? ""]);
   });
   return [...new Set(found)].filter((file): file is number | string => file !== undefined);
 }
@@ -55,7 +96,14 @@ function pictures(bundle: Bundle, id: string): (number | string)[] {
 /** Fetches a scene and the ones that can follow it, so none opens with holes in it. */
 export function prepare(bundle: Bundle, id: string) {
   const scene = bundle.story.scenes[id];
-  if (scene) [id, ...exits(scene)].forEach((one) => pictures(bundle, one).forEach(load));
+  if (!scene) return;
+  for (const one of [id, ...exits(scene)]) {
+    pictures(bundle, one).forEach(load);
+    for (const step of bundle.story.scenes[one]?.steps ?? []) {
+      const model = step.do === "show" ? modelFile(bundle, step.who) : undefined;
+      if (model !== undefined) getBody(String(model)).catch(() => {});
+    }
+  }
 }
 
 export async function load(file: number | string): Promise<void> {

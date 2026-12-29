@@ -20,7 +20,7 @@ if (!folder) {
   process.exit(1);
 }
 
-console.log(pack(folder, path.join(engine, "story")));
+console.log(pack(folder, path.join(engine, "story"), true));
 execSync("npx expo prebuild --platform android --clean --no-install", { cwd: engine, stdio: "inherit", env: { ...process.env, CI: "1" } });
 
 // Any recent NDK does. Using the one that is there saves a download of more than 1 GB.

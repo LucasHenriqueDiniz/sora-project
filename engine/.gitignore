@@ -35,6 +35,9 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# Made by `npm run build:body`
+/public/body.js
+
 # Made by `npx expo prebuild`
 /android/
 /ios/

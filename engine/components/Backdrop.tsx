@@ -1,44 +1,75 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Image, StyleSheet } from "react-native";
-import type { Transition } from "@core/types.ts";
+import { Animated, Image, StyleSheet, View } from "react-native";
+import type { Stage } from "@core/types.ts";
 import { colors } from "@/constants/theme";
 import { placeFile, source } from "@/lib/bundle";
 import { usePlayer } from "@/lib/player";
+import { StandInPlace } from "./StandIn";
+import Tint from "./Tint";
+import Weather from "./Weather";
 
-/** The place behind the scene. A new one fades in over the old one, comes through black, or cuts. */
-export default function Backdrop({ name, transition = "fade" }: { name: string | null; transition?: Transition }) {
-  const bundle = usePlayer((state) => state.bundle);
-  const [below, setBelow] = useState(name);
+type Scenery = Pick<Stage, "place" | "light" | "weather">;
+const nameOf = ({ place, light, weather }: Scenery) => [place, light, weather].join(" ");
+
+/** The place behind the scene. A new one, or a new light on it, fades in over the old one, comes through black, or cuts. */
+export default function Backdrop({ stage }: { stage: Stage }) {
+  const { place, light, weather, how = "fade" } = stage;
+  const now = { place, light, weather };
+  const [below, setBelow] = useState<Scenery>(now);
   const fade = useRef(new Animated.Value(1)).current;
   const dark = useRef(new Animated.Value(0)).current;
+  const name = nameOf(now);
+  const changed = name !== nameOf(below);
 
   useEffect(() => {
-    if (name === below) return;
-    if (transition === "cut") return setBelow(name);
+    if (!changed) return;
+    if (how === "cut") return setBelow(now);
     fade.setValue(0);
     const to = (value: Animated.Value, toValue: number, duration: number) => Animated.timing(value, { toValue, duration, useNativeDriver: true });
-    const animation =
-      transition === "black" ? Animated.sequence([to(dark, 1, 350), to(fade, 1, 1), to(dark, 0, 450)]) : to(fade, 1, 450);
-    animation.start(({ finished }) => finished && setBelow(name));
+    const animation = how === "black" ? Animated.sequence([to(dark, 1, 350), to(fade, 1, 1), to(dark, 0, 450)]) : to(fade, 1, 450);
+    animation.start(({ finished }) => finished && setBelow(now));
     return () => {
       animation.stop();
       dark.setValue(0);
     };
-  }, [name, below, transition, fade, dark]);
+    // The name says all there is to know about the scenery.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, changed, how, fade, dark]);
 
-  const old = placeFile(bundle, below);
-  const now = placeFile(bundle, name);
   return (
     <>
-      {old !== undefined && <Image source={source(old)} style={styles.image} resizeMode="cover" fadeDuration={0} />}
-      {name !== below && now !== undefined && (
-        <Animated.Image source={source(now)} style={[styles.image, { opacity: transition === "cut" ? 1 : fade }]} resizeMode="cover" fadeDuration={0} />
+      <Layer scenery={below} />
+      {changed && (
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: how === "cut" ? 1 : fade }]}>
+          <Layer scenery={now} />
+        </Animated.View>
       )}
-      <Animated.View pointerEvents="none" style={[styles.image, { backgroundColor: colors.ink, opacity: dark }]} />
+      <Animated.View pointerEvents="none" style={[styles.dark, { opacity: dark }]} />
     </>
   );
 }
 
+function Layer({ scenery: { place, light, weather } }: { scenery: Scenery }) {
+  if (!place) return null;
+  return (
+    <View style={styles.layer}>
+      <PlacePicture name={place} />
+      {light && <Tint light={light} on="place" />}
+      {weather && <Weather kind={weather} only="behind" />}
+    </View>
+  );
+}
+
+/** The picture of a place, or what stands in for it. */
+export function PlacePicture({ name, small }: { name: string; small?: boolean }) {
+  const file = placeFile(usePlayer((state) => state.bundle), name);
+  if (file === undefined) return <StandInPlace name={name} as={small ? "small" : undefined} />;
+  return <Image source={source(file)} style={styles.image} resizeMode="cover" fadeDuration={0} />;
+}
+
 const styles = StyleSheet.create({
+  layer: { ...StyleSheet.absoluteFillObject, overflow: "hidden" },
+  // Over whoever is on stage too.
+  dark: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.ink, zIndex: 3 },
   image: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
 });

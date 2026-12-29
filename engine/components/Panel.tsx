@@ -1,19 +1,21 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "@/constants/theme";
+import { useWords } from "@/lib/words";
 
 interface Props {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
-  scrollRef?: React.Ref<ScrollView>;
-  /** The content got its size, or changed it. */
-  onSize?: () => void;
+  /** Opens at the bottom, where the newest is. */
+  fromTheEnd?: boolean;
 }
 
 /** A sheet over the game. Closes on the X, on a tap outside, on Esc and on Android's back button. */
-export default function Panel({ title, onClose, children, scrollRef, onSize }: Props) {
+export default function Panel({ title, onClose, children, fromTheEnd }: Props) {
+  const words = useWords();
+  const list = useRef<ScrollView>(null);
   useEffect(() => {
     if (Platform.OS !== "web") return;
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -24,15 +26,15 @@ export default function Panel({ title, onClose, children, scrollRef, onSize }: P
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={words.close} />
         <View style={styles.panel}>
           <View style={styles.header}>
             <Text style={styles.title}>{title}</Text>
-            <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
+            <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={words.close}>
               <Ionicons name="close" size={26} color={colors.haze} />
             </Pressable>
           </View>
-          <ScrollView ref={scrollRef} onContentSizeChange={onSize} contentContainerStyle={styles.body}>
+          <ScrollView ref={list} onContentSizeChange={() => fromTheEnd && list.current?.scrollToEnd({ animated: false })} contentContainerStyle={styles.body}>
             {children}
           </ScrollView>
         </View>
