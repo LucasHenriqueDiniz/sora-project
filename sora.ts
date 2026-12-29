@@ -27,6 +27,7 @@ The folder can be left out when stories/ has only one story.
                              Draws every picture of the story in one page, or in one PNG
   format                     Rewrites the scripts in the standard layout
   new <folder> <title>       Starts a story
+  export [--out file.html]   The whole game in one file, to open or send to someone
   pack                       Puts the story into the engine, ready to run or build
 `;
 
@@ -39,6 +40,7 @@ const { values: options, positionals } = parseArgs({
     set: { type: "string", multiple: true },
     scene: { type: "string" },
     png: { type: "string" },
+    out: { type: "string" },
   },
 });
 const [command, target, ...rest] = positionals;
@@ -167,6 +169,23 @@ const commands: Record<string, () => void | Promise<void>> = {
     for (const [file, text] of Object.entries(writeProject(blankStory(title)))) writeSafely(path.join(folder, file), text);
     for (const name of ["places", "people", "music", "sounds", "voices"]) fs.mkdirSync(path.join(folder, name), { recursive: true });
     console.log(folder);
+  },
+
+  async export() {
+    const { buildGame, gameName } = await import("./core/export.ts");
+    const folder = findStory();
+    const project = loadProject(folder);
+    if (check(project).some((problem) => problem.level === "error")) throw new Error("The story has errors. See them with: node sora.ts check");
+    const built = path.join(root, "editor", "public");
+    if (!fs.existsSync(path.join(built, "player", "player.json"))) throw new Error("The engine is not built yet. Run npm run build:player inside editor/.");
+    const game = await buildGame(
+      project,
+      async (address) => fs.readFileSync(path.join(built, address)),
+      async (file) => fs.readFileSync(path.join(folder, file))
+    );
+    const output = path.resolve(options.out ?? path.join(root, "out", gameName(project.story.title)));
+    writeSafely(output, game);
+    console.log(`${output}  ${(game.length / 1e6).toFixed(1)} MB`);
   },
 
   async pack() {

@@ -21,6 +21,7 @@ You notice a small box by the side of the road.
 - **Shows the story four ways:** a map of the scenes, a board with every picture of it, the script itself, and the scene you are editing. Change any of them and the others follow.
 - **Keeps up with the files.** Something else writes a script, an AI for example, and the open editor shows it in about a second. Even the running game does, on the same line.
 - **Plays the real game** from the title or from any line, at the size of a computer or a phone, with what the story remembers on the side.
+- **Exports the game as one file.** Send it to someone and they open it in the browser, with nothing to install and no internet.
 - **Finds mistakes before the player does:** scenes nobody reaches, names that do not exist, faces that would not show. Each one with its file, its line, and what to write.
 - **Gives the reader what they expect:** a log, going back, skipping what was read, automatic pages, save slots, text size and volumes, and a list of endings.
 
@@ -41,7 +42,7 @@ npm run dev              # the editor, at localhost:1420, with the stories in st
 
 `npm run tauri dev` opens it as a desktop app instead, with stories anywhere on the computer. That one needs [Rust](https://www.rust-lang.org/tools/install) too.
 
-To get a game out: `npm run build` inside `engine/` makes a web page in `engine/dist/`.
+To get a game out, press Export in the editor. The whole game becomes one page in your Downloads folder.
 
 ## Without the editor
 
@@ -52,6 +53,7 @@ node sora.ts check                       # what is wrong, with the file and the 
 node sora.ts routes                      # every ending, and the choices that lead to it
 node sora.ts play --pick 1,2             # reads a path as text
 node sora.ts board --png out/board.png   # the whole story in one picture
+node sora.ts export                      # the whole game in one file, in out/
 node sora.ts new stories/my-story "My Story"
 ```
 
@@ -65,13 +67,11 @@ node sora.ts new stories/my-story "My Story"
 | [`core/`](core) | The rules: reads, checks, plays and draws a story. No packages |
 | [`engine/`](engine) | The game. Expo, React Native |
 | [`editor/`](editor) | The editor. React, and Tauri for the desktop. [How it works](editor/ARCHITECTURE.md) |
-| `old/` | Code from the first version that nothing uses any more |
 
 ## What is missing
 
-- Android and iOS share the code of the game but have not been tried on a device.
+- The Android app was only tried on one phone, with Android 10. iOS shares the code of the game but was never tried.
 - The desktop app was only tried on Windows, and has no installer to download.
-- The editor does not export the game by itself: that is the command above.
 - There is no translation of stories, and no moving pictures.
 
 ## Credits and license

@@ -7,9 +7,20 @@ import { usePlayer, type Save } from "@/lib/player";
 import Button from "./Button";
 import Panel from "./Panel";
 
+interface Props {
+  mode: "save" | "load";
+  onClose: () => void;
+  /** A save was opened, so whatever is in front of the game has to go. */
+  onOpen?: () => void;
+}
+
 /** The save slots. The same list saves and loads. */
-export default function SavesPanel({ mode, onClose }: { mode: "save" | "load"; onClose: () => void }) {
+export default function SavesPanel({ mode, onClose, onOpen }: Props) {
   const { auto, saves, save, open } = usePlayer();
+  const load = (one: Save) => {
+    open(one);
+    onOpen?.();
+  };
   const [replacing, setReplacing] = useState<number | null>(null);
 
   if (replacing !== null) {
@@ -30,13 +41,13 @@ export default function SavesPanel({ mode, onClose }: { mode: "save" | "load"; o
   }
   return (
     <Panel title={mode === "save" ? "Save" : "Load"} onClose={onClose}>
-      {mode === "load" && auto && <Slot name="Last line you read" save={auto} onPress={() => open(auto)} />}
+      {mode === "load" && auto && <Slot name="Last line you read" save={auto} onPress={() => load(auto)} />}
       {saves.map((one, slot) => (
         <Slot
           key={slot}
           name={`Save ${slot + 1}`}
           save={one}
-          onPress={mode === "save" ? () => (one ? setReplacing(slot) : save(slot)) : one ? () => open(one) : undefined}
+          onPress={mode === "save" ? () => (one ? setReplacing(slot) : save(slot)) : one ? () => load(one) : undefined}
         />
       ))}
     </Panel>

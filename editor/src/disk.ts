@@ -27,6 +27,9 @@ interface Disk {
   /** Makes the folder and gives back its path. */
   create: (name: string, texts: Record<string, string>, inside?: string) => Promise<string>;
   address: (path: string, file: string, stamp: number) => string;
+  /** Puts an exported game in the Downloads folder and gives back where it is. */
+  saveGame: (name: string, page: string) => Promise<string>;
+  showGame: (file: string, how: "folder" | "game") => Promise<void>;
 }
 
 export const desktop = isTauri();
@@ -79,6 +82,8 @@ export const disk: Disk = desktop
         typeof content === "string" ? command("write_text", { path, file, text: content }) : command("import_file", { path, file, data: Array.from(content) }),
       create: (name, texts, inside) => command("create_story", { folder: inside, name, texts }),
       address: (path, file, stamp) => `${convertFileSrc(`${path}/${file}`)}?${stamp}`,
+      saveGame: (name, page) => command("save_game", { name, page }),
+      showGame: (file, how) => command("show_game", { file, how }),
     }
   : {
       list: () => ask(""),
@@ -87,6 +92,8 @@ export const disk: Disk = desktop
       write: (path, file, content) => ask(`/${path}/${encode(file)}`, { method: "PUT", body: content as BodyInit }),
       create: async (name, texts) => (await ask<Known>(`/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify(texts) })).path,
       address: (path, file, stamp) => `/api/stories/${path}/${encode(file)}?${stamp}`,
+      saveGame: (name, page) => ask(`?game=${encodeURIComponent(name)}`, { method: "POST", body: page }),
+      showGame: (file, how) => ask(`?show=${how}`, { method: "POST", body: file }),
     };
 
 export const storiesFolder = () => command<string>("stories_folder");

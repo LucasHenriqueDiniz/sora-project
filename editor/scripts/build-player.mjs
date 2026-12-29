@@ -3,6 +3,7 @@ import { execSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { pack } from "../../core/pack.ts";
 
 const editor = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const engine = path.resolve(editor, "../engine");
@@ -13,8 +14,8 @@ if (!existsSync(path.join(engine, "node_modules"))) {
   process.exit(1);
 }
 
-// The engine packs a story before it builds. The editor then plays the open one instead.
-execSync("node sora.ts pack", { cwd: path.dirname(engine), stdio: "inherit" });
+// With no story inside: the editor plays the open one, and puts it in the games it exports.
+pack(null, path.join(engine, "story"));
 execSync(`npx expo export --platform web --output-dir "${output}"`, {
   cwd: engine,
   stdio: "inherit",

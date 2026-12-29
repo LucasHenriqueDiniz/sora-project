@@ -9,7 +9,6 @@ A visual novel maker. A story is a folder of plain scripts, `core/` knows the ru
 | `sora.ts` | The command line, on top of `core/` |
 | `engine/` | The game: Expo, for phones and the browser |
 | `editor/` | The editor: React, in the browser or in a Tauri window |
-| `old/` | Code nothing uses any more, kept until its owner decides. Do not build on it |
 
 Everything in the repository is in English.
 
@@ -23,6 +22,8 @@ The format is in [docs/SCRIPT.md](docs/SCRIPT.md). Read it before the first scri
 4. `node sora.ts routes` to see that every ending can be reached. It gives one way to each, as the `--pick` that plays it.
 5. `node sora.ts board --png out/board.png` and **look at the picture**. It has every line of the story as the player sees it, except that a value stays as `{money}`: nobody played, so it has none yet. `--scene a,b` draws only some.
 6. `node sora.ts play --pick 1,2` to read one path as the player does. `--from 02-school:14` starts at a line and `--set money=100` changes a value first.
+
+`node sora.ts export` puts the finished game in one page, in `out/`. It needs the engine built once, with `npm run build:player` inside `editor/`.
 
 With more than one folder in `stories/`, say which one last: `node sora.ts check stories/my-story`. No command needs an install. `board --png` needs Edge or Chrome.
 
@@ -39,7 +40,7 @@ Do not invent art. If the story needs a picture that is not there, use one that 
 
 | To check | Run |
 |---|---|
-| The rules | `npm test` |
+| The rules | `npm test`. GitHub runs it on every pull request, with `check` on every story |
 | Types | `npx tsc --noEmit` inside `engine/` and inside `editor/`, which also covers `core/` |
 | The game in the browser | `npm run web` inside `engine/` |
 | The editor in the browser | `npm run dev` inside `editor/`, at `localhost:1420` |

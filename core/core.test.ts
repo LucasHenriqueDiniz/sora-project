@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { check } from "./check.ts";
 import { loadProject } from "./disk.ts";
 import { explore } from "./explore.ts";
+import { buildGame, GAME, gameName, usedFiles } from "./export.ts";
 import { blankStory, readProject, stepAt, writeProject } from "./project.ts";
 import { advance, canResume, choose, currentLine, fill, frames, openChoices, start } from "./run.ts";
 import { parseScript, writeScript } from "./script.ts";
@@ -174,4 +175,26 @@ test("a save only opens where the story still fits it", () => {
   assert.ok(!canResume(story, { ...progress, step: 99 }));
   assert.ok(!canResume({ ...story, scenes: {} } as Story, progress));
   assert.ok(!canResume(story, null));
+});
+
+test("an exported game has everything it needs inside, and nothing it does not", async () => {
+  const text = "== one\n@place street\n@show rin\nrin happy: It is <b>$&</b> </script>.\n@sound bell\nBye.\n@ending \"The End\"";
+  const { story, library } = read(text);
+  assert.deepEqual(usedFiles(story, library).sort(), ["people/rin/happy.webp", "people/rin/neutral.webp", "places/street.webp", "sounds/bell.mp3"]);
+
+  const player: Record<string, string> = {
+    "/player/index.html": '<title>Sora</title><link rel="shortcut icon" href="/player/favicon.ico" /><script src="/player/main.js" defer></script>',
+    "/player/main.js": 'font = "/player/assets/a.ttf"; tag = "</script><!--"; money = "$&";',
+    "/player/favicon.ico": "i",
+    "/player/assets/a.ttf": "f",
+  };
+  const bytes = (content: string) => new TextEncoder().encode(content);
+  const page = await buildGame({ story, library }, async (address) => bytes(player[address]), async (file) => bytes(file));
+  assert.ok(!page.includes("/player/"));
+  assert.equal(page.match(/<\/script>/g)?.length, 2);
+  const data = JSON.parse(new RegExp(`id="${GAME}">(.*?)</script>`).exec(page)![1]) as { story: Story; files: Record<string, string> };
+  assert.deepEqual(data.story, story);
+  assert.equal(data.files["places/street.webp"], `data:image/webp;base64,${btoa("places/street.webp")}`);
+  assert.ok(page.includes('money = "$&"'));
+  assert.equal(gameName(' Who? Me/You: "Now"... '), "Who Me You Now.html");
 });

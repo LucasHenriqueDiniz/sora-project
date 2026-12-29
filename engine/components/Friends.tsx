@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "@/constants/theme";
@@ -50,9 +50,16 @@ function Face({ who, upset }: { who: string; upset: boolean }) {
   const size = useSize(file);
   return (
     <View style={styles.face}>
-      {file !== undefined && size && <Image source={source(file)} resizeMode="cover" style={isSmall(size) ? styles.small : styles.person} />}
+      {file !== undefined && size && <Image source={source(file)} resizeMode="cover" style={isSmall(size) ? styles.small : headOf(size)} />}
     </View>
   );
+}
+
+/** The top quarter of someone standing, where the head is, in the middle of the circle. */
+function headOf(size: { width: number; height: number }) {
+  const height = 170;
+  const width = (height * size.width) / size.height;
+  return { position: "absolute", width, height, left: (styles.face.width - width) / 2, top: -4 } as const;
 }
 
 const styles = StyleSheet.create({
@@ -60,7 +67,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 8, paddingRight: 16, borderRadius: 18, backgroundColor: colors.dusk },
   face: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: colors.haze },
   icon: { backgroundColor: colors.sky, alignItems: "center", justifyContent: "center" },
-  person: { position: "absolute", width: 108, height: 230, left: -30, top: -6 },
   small: { position: "absolute", width: 56, height: 56, left: -6, top: -1 },
   name: { fontFamily: fonts.strong, fontSize: 16, color: colors.cream, flex: 1 },
   value: { fontFamily: fonts.strong, fontSize: 18, color: colors.sky },
