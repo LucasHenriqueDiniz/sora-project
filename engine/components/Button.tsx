@@ -17,6 +17,7 @@ export default function Button({ label, onPress, icon, main }: Props) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={() => {
         click();
         onPress();

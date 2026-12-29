@@ -14,7 +14,7 @@ export default function PhoneMenu({ onClose }: { onClose: () => void }) {
   const { progress, preview, toTitle } = usePlayer();
   if (!progress) return null;
   if (open === "settings") return <SettingsPanel onClose={() => setOpen(null)} />;
-  if (open) return <SavesPanel mode={open} onClose={() => setOpen(null)} />;
+  if (open) return <SavesPanel mode={open} onClose={() => setOpen(null)} onOpen={onClose} />;
 
   return (
     <Panel title="Phone" onClose={onClose}>

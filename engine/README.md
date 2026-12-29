@@ -25,7 +25,7 @@ npm run apk                      # the sample, in ../out/
 npm run apk -- my-story          # another one of stories/
 ```
 
-It is built on this computer, with no account and nothing sent anywhere. It needs the Android SDK, with `ANDROID_HOME` pointing at it, and Java 17 or 21. The first time takes a while and downloads about 1 GB. Each story gets its own name and id, so two of them can be on the same phone. `--arm32` builds only for old phones, in about half the time.
+It is built on this computer, with no account and nothing sent anywhere. It needs the Android SDK, with `ANDROID_HOME` pointing at it, and Java 17 or 21. The first time downloads about 1 GB. Each story gets its own name and id, so two of them can be on the same phone. `--arm32` builds only for old phones, which is quicker: 20 minutes the first time here, and 9 after that.
 
 The app is signed with a test key: good to install by hand, not for a store.
 

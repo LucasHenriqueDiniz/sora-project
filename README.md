@@ -70,7 +70,7 @@ node sora.ts new stories/my-story "My Story"
 
 ## What is missing
 
-- Android and iOS share the code of the game but have not been tried on a device.
+- The Android app was only tried on one phone, with Android 10. iOS shares the code of the game but was never tried.
 - The desktop app was only tried on Windows, and has no installer to download.
 - There is no translation of stories, and no moving pictures.
 
