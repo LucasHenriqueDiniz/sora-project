@@ -32,4 +32,8 @@ Both write a second file first and then swap it in, so a crash halfway never lea
 
 ## The Play button
 
-`npm run build:player` exports the engine to `public/player/`. Do it again after a change in `engine/`. The contract between the two is in the [engine's README](../engine/README.md#inside-the-editor).
+`npm run build:player` exports the engine to `public/player/`. Do it again after a change in `engine/`. It is built with no story inside. The contract between the two is in the [engine's README](../engine/README.md#inside-the-editor).
+
+## The Export button
+
+[`core/export.ts`](../core/export.ts) takes the same build of the engine and writes it, the story and the art it uses into a single page. The editor saves it in the Downloads folder, and never over a file that is there. `node sora.ts export` does the same from the command line.

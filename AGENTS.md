@@ -23,6 +23,8 @@ The format is in [docs/SCRIPT.md](docs/SCRIPT.md). Read it before the first scri
 5. `node sora.ts board --png out/board.png` and **look at the picture**. It has every line of the story as the player sees it, except that a value stays as `{money}`: nobody played, so it has none yet. `--scene a,b` draws only some.
 6. `node sora.ts play --pick 1,2` to read one path as the player does. `--from 02-school:14` starts at a line and `--set money=100` changes a value first.
 
+`node sora.ts export` puts the finished game in one page, in `out/`. It needs the engine built once, with `npm run build:player` inside `editor/`.
+
 With more than one folder in `stories/`, say which one last: `node sora.ts check stories/my-story`. No command needs an install. `board --png` needs Edge or Chrome.
 
 Someone may have the story open in the editor. It picks up what you write in about a second, and what they change there comes back to the same files. Read a script again before you change it.
@@ -38,7 +40,7 @@ Do not invent art. If the story needs a picture that is not there, use one that 
 
 | To check | Run |
 |---|---|
-| The rules | `npm test` |
+| The rules | `npm test`. GitHub runs it on every pull request, with `check` on every story |
 | Types | `npx tsc --noEmit` inside `engine/` and inside `editor/`, which also covers `core/` |
 | The game in the browser | `npm run web` inside `engine/` |
 | The editor in the browser | `npm run dev` inside `editor/`, at `localhost:1420` |

@@ -1,8 +1,11 @@
 import fs from "node:fs";
 import type { IncomingMessage } from "node:http";
+import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import type { Connect, Plugin } from "vite";
-import { isText, listFiles, readTexts, writeSafely } from "../core/disk.ts";
+import { isText, listFiles, readTexts, writeBeside, writeSafely } from "../core/disk.ts";
+import { gameName } from "../core/export.ts";
 import { FILE_ID, FOLDERS } from "../core/project.ts";
 
 /** Lets the editor in the browser read and write the stories in stories/. Only runs with `npm run dev`. */
@@ -32,12 +35,28 @@ export function canWrite(file: string): boolean {
 export function stories(root: string): Plugin {
   const stamps = (folder: string) => Object.fromEntries(listFiles(folder).map((file) => [file, Math.round(fs.statSync(path.join(folder, file)).mtimeMs)]));
 
+  /** The games made here, the only files it opens. */
+  const games = new Set<string>();
+
   async function answer(request: IncomingMessage, send: (type: string, body: string | Buffer) => void) {
     const url = new URL(request.url ?? "/", "http://localhost");
     const [name, ...rest] = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
     const json = (data: unknown) => send("application/json", JSON.stringify(data));
     if (request.method !== "GET" && request.headers["x-sora"] !== "1") throw new Refusal("Only the editor can change a story.");
 
+    if (!name && request.method === "POST") {
+      const game = url.searchParams.get("game");
+      if (game) {
+        // The name is made again here, so it cannot point anywhere else.
+        const file = writeBeside(path.join(os.homedir(), "Downloads"), gameName(game.replace(/\.html$/, "")), (await body(request)).toString("utf8"));
+        games.add(file);
+        return json(file);
+      }
+      const file = (await body(request)).toString("utf8");
+      if (!games.has(file) || !fs.existsSync(file)) throw new Refusal("This game is not there any more. Export it again.");
+      show(file, url.searchParams.get("show") === "folder");
+      return json({});
+    }
     if (!name) {
       if (!fs.existsSync(root)) return json([]);
       return json(
@@ -87,6 +106,19 @@ export function stories(root: string): Plugin {
     name: "sora-stories",
     configureServer: (server) => void server.middlewares.use("/api/stories", handle),
   };
+}
+
+/** Opens a file with the program of the system, or its folder with the file picked. */
+function show(file: string, folder: boolean) {
+  const [program, args] =
+    process.platform === "win32"
+      ? ["explorer.exe", [folder ? `/select,"${file}"` : `"${file}"`]]
+      : process.platform === "darwin"
+        ? ["open", folder ? ["-R", file] : [file]]
+        : ["xdg-open", [folder ? path.dirname(file) : file]];
+  spawn(program as string, args as string[], { detached: true, stdio: "ignore", windowsVerbatimArguments: true })
+    .on("error", () => {})
+    .unref();
 }
 
 function body(request: IncomingMessage): Promise<Buffer> {

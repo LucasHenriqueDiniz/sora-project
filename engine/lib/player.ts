@@ -5,7 +5,7 @@ import { advance, canResume, choose, currentLine, fill, openChoices, start } fro
 import type { Choice, Cue, Progress, Turn } from "@core/types.ts";
 import { files } from "@/story/files";
 import packed from "@/story/story.json";
-import { load, placeFile, prepare, type Bundle } from "./bundle";
+import { load, placeFile, prepare, readGame, type Bundle } from "./bundle";
 
 /** The editor leaves a story here before it opens the engine with ?preview, and again when the story changes. */
 const PREVIEW = "sora:preview";
@@ -164,6 +164,8 @@ export const usePlayer = create<Player>((set, get) => {
         });
         return;
       }
+      const game = readGame();
+      if (game) set({ bundle: game });
       const { story } = get().bundle;
       const fits = (save: Save | null) => (save && canResume(story, save.progress) ? { ...save, past: (save.past ?? []).filter((moment) => canResume(story, moment.progress)) } : null);
       const [auto, saves, seen, endings] = await Promise.all([

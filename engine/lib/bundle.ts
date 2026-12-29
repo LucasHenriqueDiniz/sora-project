@@ -1,8 +1,9 @@
 import { Asset } from "expo-asset";
 import { useEffect, useState } from "react";
-import { Image, type ImageSourcePropType } from "react-native";
+import { Image, Platform, type ImageSourcePropType } from "react-native";
 import { facePath } from "@core/project.ts";
 import { exits } from "@core/check.ts";
+import { GAME } from "@core/export.ts";
 import type { Library, Story } from "@core/types.ts";
 
 /**
@@ -14,6 +15,21 @@ export interface Bundle {
   library: Library;
   /** By path inside the story: a packed file, or an address. */
   files: Record<string, number | string>;
+}
+
+/** The story of an exported game, which comes inside its page. */
+export function readGame(): Bundle | null {
+  const text = Platform.OS === "web" ? document.getElementById(GAME)?.textContent : null;
+  if (!text) return null;
+  const bundle = JSON.parse(text) as { story: Story; library: Library; files: Record<string, string> };
+  return { ...bundle, files: Object.fromEntries(Object.entries(bundle.files).map(([file, data]) => [file, toAddress(data)])) };
+}
+
+/** A short address instead of the whole picture, which would be copied around on every use. */
+function toAddress(data: string): string {
+  const [head, letters] = data.split(",");
+  const bytes = Uint8Array.from(atob(letters), (letter) => letter.charCodeAt(0));
+  return URL.createObjectURL(new Blob([bytes], { type: /^data:(.*?);/.exec(head)?.[1] }));
 }
 
 const sizes = new Map<number | string, { width: number; height: number }>();

@@ -101,6 +101,57 @@ async fn copy_sample(app: tauri::AppHandle, folder: String) -> Result<String, St
     Ok(copy.to_string_lossy().into_owned())
 }
 
+/// Puts an exported game in the Downloads folder. Never takes the place of a file that is there.
+#[tauri::command]
+async fn save_game(app: tauri::AppHandle, name: String, page: String) -> Result<String, String> {
+    let title = name.strip_suffix(".html").filter(|title| is_inside(title) && !title.contains('/'));
+    let title = title.ok_or_else(|| format!("A game cannot be called {}.", name))?;
+    let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
+    let mut file = downloads.join(&name);
+    let mut number = 2;
+    while file.exists() {
+        file = downloads.join(format!("{} ({}).html", title, number));
+        number += 1;
+    }
+    write_safely(&file, page.as_bytes())?;
+    Ok(file.to_string_lossy().into_owned())
+}
+
+/// Opens a game in the browser, or its folder with the file picked.
+#[tauri::command]
+async fn show_game(app: tauri::AppHandle, file: String, how: String) -> Result<(), String> {
+    let path = PathBuf::from(&file);
+    let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
+    if path.parent() != Some(downloads.as_path()) || path.extension() != Some("html".as_ref()) || !path.is_file() {
+        return Err("This game is not there any more. Export it again.".to_string());
+    }
+    open_with_system(&path, how == "folder").map_err(|e| format!("Could not open {}: {}", file, e))
+}
+
+#[cfg(windows)]
+fn open_with_system(file: &Path, folder: bool) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let quoted = format!("\"{}\"", file.display());
+    // Explorer reads its arguments in its own way, so they go as they are.
+    let argument = if folder { format!("/select,{}", quoted) } else { quoted };
+    std::process::Command::new("explorer.exe").raw_arg(argument).spawn().map(|_| ())
+}
+
+#[cfg(target_os = "macos")]
+fn open_with_system(file: &Path, folder: bool) -> std::io::Result<()> {
+    let mut command = std::process::Command::new("open");
+    if folder {
+        command.arg("-R");
+    }
+    command.arg(file).spawn().map(|_| ())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_with_system(file: &Path, folder: bool) -> std::io::Result<()> {
+    let target = if folder { file.parent().unwrap_or(file) } else { file };
+    std::process::Command::new("xdg-open").arg(target).spawn().map(|_| ())
+}
+
 fn story_folder(path: &str) -> Result<PathBuf, String> {
     let folder = PathBuf::from(path);
     if folder.join(STORY_FILE).is_file() {
@@ -169,6 +220,8 @@ fn main() {
             import_file,
             create_story,
             copy_sample,
+            save_game,
+            show_game,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

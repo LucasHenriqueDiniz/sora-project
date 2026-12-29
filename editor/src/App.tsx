@@ -1,8 +1,9 @@
-import { ArrowLeft, BookOpen, Code2, Images, LayoutGrid, Maximize2, Minus, Play, Redo2, Undo2, Waypoints, X } from "lucide-react";
-import { useEffect } from "react";
+import { ArrowLeft, BookOpen, Code2, Images, LayoutGrid, Maximize2, Minus, Play, Redo2, Share, Undo2, Waypoints, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import ArtView from "./ArtView";
 import BoardView from "./BoardView";
 import { desktop } from "./disk";
+import Export from "./Export";
 import Inspector from "./Inspector";
 import MapView from "./MapView";
 import Player, { keepPage } from "./Player";
@@ -50,6 +51,7 @@ export default function App() {
 
 function Header() {
   const { path, project, view, past, future, setView, undo, redo, close, play } = useStudio();
+  const [exporting, setExporting] = useState(false);
   if (path === null && !desktop) return null;
   return (
     <header className="header" data-tauri-drag-region>
@@ -77,12 +79,16 @@ function Header() {
           <button className="icon-button" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!future.length} onClick={redo}>
             <Redo2 size={17} />
           </button>
+          <button className="button" onClick={() => setExporting(true)}>
+            <Share size={15} /> Export
+          </button>
           <button className="button main" title="Play from the title (F5)" onClick={() => void play()}>
             <Play size={15} fill="currentColor" /> Play
           </button>
         </>
       )}
       {desktop && <WindowButtons />}
+      {exporting && path !== null && <Export onClose={() => setExporting(false)} />}
     </header>
   );
 }

@@ -33,6 +33,16 @@ export function writeSafely(file: string, content: string | Uint8Array) {
   fs.renameSync(half, file);
 }
 
+/** Never takes the place of a file that is there: the second one becomes `Name (2).html`. */
+export function writeBeside(folder: string, name: string, content: string): string {
+  fs.mkdirSync(folder, { recursive: true });
+  const { name: title, ext } = path.parse(name);
+  let file = path.join(folder, name);
+  for (let number = 2; fs.existsSync(file); number++) file = path.join(folder, `${title} (${number})${ext}`);
+  writeSafely(file, content);
+  return file;
+}
+
 export function saveProject(folder: string, story: Story) {
   for (const [file, text] of Object.entries(writeProject(story))) writeSafely(path.join(folder, file), text);
 }
