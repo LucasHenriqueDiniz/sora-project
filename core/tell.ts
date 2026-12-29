@@ -68,7 +68,7 @@ export function tell(story: Story, { scene, step = 0, values = {}, picks = [] }:
       continue;
     }
     const choice = choices[Number(pick) - 1];
-    if (!choice) throw new Error(`There is no choice ${pick} in ${progress.scene}. It has ${choices.length}.`);
+    if (!choice) throw new Error(`There is no choice ${pick} in ${progress.scene}. Pick ${choices.length > 1 ? `from 1 to ${choices.length}` : "1"}${late ? `, or ${LATE} for nobody in time` : ""}.`);
     told.push(`  > ${pick}`);
     turn = choose(story, progress, choice);
   }

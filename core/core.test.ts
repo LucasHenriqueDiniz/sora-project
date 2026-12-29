@@ -377,6 +377,7 @@ Oh no.
   assert.deepEqual(explore(story).endings.map(({ title, picks }) => [title, picks]), [["Safe", ["1"]], ["Caught", ["late"]]]);
   assert.match(tell(story, {}).join("\n"), /1\. Hide\n {2}\(6 s to choose\. After that, --pick late\)/);
   assert.match(tell(story, { picks: ["late"] }).join("\n"), /> late\n[^]*ENDING Caught/);
+  assert.throws(() => tell(story, { picks: ["timeout"] }), /There is no choice timeout in \w+\. Pick 1, or late for nobody in time\./);
   assert.deepEqual(exitsOf(scene).map(({ key, to }) => [key, to]), [["choice-0", "safe"], ["choice-1", "safe"], ["late", "caught"]]);
   setExit(scene, "safe", "late");
   assert.equal(scene.late?.to, "safe");
@@ -493,6 +494,18 @@ test("a video plays where the script says, and gives nothing back", () => {
   assert.deepEqual(toMake({ story: { ...story, wanted: { "videos/opening": "The town wakes up" } }, library: { ...library, videos: {} } }).map(({ path }) => path), ["videos/opening"]);
   assert.match(problems(script.replace("opening", "opening money"), { values: { money: { start: 0 } } }, ["videos/opening.mp4"])[0], /is a video, so it gives nothing back/);
   assert.equal(explore(story).endings.length, 1);
+});
+
+test("what is described and never used says how to use it", () => {
+  const wanted = { "people/rin": "Pink hair", "people/zoe": "Tall", "people/zoe/shy": "Behind a book", "places/park": "A hill", "games/fishing": "Pull!", "items/old_key": "Rusty" };
+  const told = check(read('== one\n@place street\nrin happy: Hi.\nzoe: Hi.\n@ending "x"', { people: { rin: { name: "Rin" }, zoe: { name: "Zoe" } }, values: {}, wanted }));
+  assert.deepEqual(told.map(({ level, message }) => `${level} ${message.replace(/^Nothing in the story uses (.*), from "wanted"\. Take it out, or use it like this/, "$1")}`), [
+    "warning people/zoe: zoe happy: Hi!",
+    "warning people/zoe/shy: zoe shy: Hi!",
+    "warning places/park: @place park",
+    "warning games/fishing: @play fishing",
+    'warning items/old_key: a value called old_key with "show": "item"',
+  ]);
 });
 
 test("what has no file yet waits to be made, and a slip in its name is still caught", () => {

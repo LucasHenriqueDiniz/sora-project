@@ -60,6 +60,16 @@ const LONG_LINE = 200;
 const LONG_CHOICE = 90;
 /** With less than this, in seconds, nobody gets to read the choices. */
 const SHORT_TIME = 3;
+/** What to write in a scene to use each kind of file. */
+const USES: Record<string, (name: string) => string> = {
+  people: (name) => `${name.split("/")[0]} ${name.split("/")[1] ?? "happy"}: Hi!`,
+  places: (name) => `@place ${name}`,
+  games: (name) => `@play ${name}`,
+  videos: (name) => `@play ${name}`,
+  music: (name) => `@music ${name}`,
+  sounds: (name) => `@sound ${name}`,
+  voices: (name) => `@voice ${name}`,
+};
 
 /** Everything wrong with a story, each with the file and the line to fix. */
 export function check({ story, library, marks, lines, problems }: Project): Problem[] {
@@ -267,7 +277,10 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
     if (!used.has(`words/${word}`)) settings(word, `Nobody ever says ${word}, from "words".`, "warning");
   }
   for (const path of wanted) {
-    if (!used.has(path)) settings(path, `Nothing in the story uses ${path}, from "wanted".`, "warning");
+    if (used.has(path)) continue;
+    const [folder, ...name] = path.split("/");
+    const use = USES[folder]?.(name.join("/")) ?? `a value called ${name} with "show": "item"`;
+    settings(path, `Nothing in the story uses ${path}, from "wanted". Take it out, or use it like this: ${use}`, "warning");
   }
   return found.sort((a, b) => a.level.localeCompare(b.level) || a.file.localeCompare(b.file) || a.line - b.line);
 }

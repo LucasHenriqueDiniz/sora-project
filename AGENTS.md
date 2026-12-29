@@ -20,7 +20,7 @@ The format is in [docs/SCRIPT.md](docs/SCRIPT.md). Read it whole before the firs
 2. Write in `scenes/*.vn`. A new story starts with `node sora.ts new stories/my-story My Story`.
 3. `node sora.ts check my-story` until there are no errors. Each problem has its file and line, and says what to write.
 4. `node sora.ts routes my-story` to see that every ending can be reached. It gives one way to each, as the `--pick` that plays it.
-5. `node sora.ts play my-story --pick 1,2` to read one path as the player does. `--from 02-school:14` starts at a line, and `--set money=100` changes a value first.
+5. `node sora.ts play my-story --pick 1,2` to read one path as the player does. `--pick` is what they do, in order: the number of a choice, `late` when nobody picks in time, `name=June` for a question, `fish=3` for a game. `--from 02-school:14` starts at a line, and `--set money=100` changes a value first.
 6. **Look at it.** `node sora.ts flow my-story --png out/flow.png` has every scene with its pictures and where it goes, and `--lines` adds all that is said. A long story comes out as more than one picture. `--scene a,b` draws only some.
 7. `node sora.ts photo my-story --from 02-school:14 --phone --png out/line.png` is the real game at one line. The first one builds the engine, which needs `npm install` inside `engine/`.
 

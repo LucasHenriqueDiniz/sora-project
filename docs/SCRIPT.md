@@ -168,7 +168,7 @@ Each of these goes in the middle of a scene, and the story goes on from there.
 kai excited: {fish} fish! [if fish >= 2]
 ```
 
-`fish` is a value of `story.json`. What comes after it are options for the game. Three games come with the engine:
+`fish` is a value of `story.json`. One that starts as a number gets how many, and one that starts as `false` gets if the player won. What comes after it are options for the game. Three games come with the engine:
 
 | Game | Options | Gives back |
 |---|---|---|

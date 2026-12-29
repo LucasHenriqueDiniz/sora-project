@@ -26,10 +26,13 @@ The folder can be left out when stories/ has only one story.
   map                        The scenes and where each one goes
   routes                     Every ending, and one way to each
   play [--pick 1,2,fish=3] [--from scene, or 01-morning:12] [--set money=100]
-                             Plays without a screen and writes what the player reads
+                             Plays without a screen and writes what the player reads.
+                             --pick is what they do, in order: the number of a choice, late when
+                             nobody picks in time, name=June for a question, fish=3 for a game
   flow [--lines] [--scene a,b] [--png file.png]
-                             Draws the scenes and where they go. --lines has all that is said
-  art [--png file.png]       Shows the pictures there are, with their names
+                             Draws the scenes and where they go. --lines has all that is said.
+                             Without --png, it is a page in out/
+  art [--png file.png]       Shows the pictures there are, with their names, in the same way
   photo [--from scene, or 01-morning:12] [--phone] [--set money=100] [--png file.png]
                              Takes a picture of the real game at one line
   brief [--game fishing]     All an AI that cannot open the folder needs, in one text to paste.
