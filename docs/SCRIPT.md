@@ -292,7 +292,14 @@ They are all in the menu of the game. `"always": true` keeps one on the screen t
 
 ## What every game has by itself
 
-None of this needs a word in the script: saving on every line and in 8 places, going back line by line, the list of all that was said, auto and skip, the size and the speed of the text, volumes and mute, the messages, the bag and the notes. From the title, the player opens an **album** with the places, the songs and the endings they found, and the **routes**: the scenes they have been to, drawn as a flow, to go back to any of them.
+None of this needs a word in the script:
+
+- **Saves**, by itself on every line and by hand in 8 places.
+- **Reading:** back line by line, a list of all that was said, pages that turn by themselves, and a skip that stops at what is new.
+- **A menu** with the messages, the bag, the values the player sees, and the notes: the people they met and the words you explain.
+- **An album** with the places, the songs and the endings they found, and the **routes**: the scenes they have been to, drawn as a flow, to go back to any of them. It opens from the title, from the menu and after an ending.
+- **Settings:** size and speed of the text, volumes and mute, less movement on the screen, and no hurry in the choices with little time.
+- **Any screen**, from a phone standing up or on its side to a television, by touch, mouse, keyboard or gamepad.
 
 ## Files
 

@@ -38,8 +38,12 @@ Those two rules cost a few repeated words, and buy a lot. Any moment of any scen
 | A shop | A scene with choices that have a price: `[if coins >= 2]` and `@set coins -2` |
 | A phone, a computer | `@chat`. What was said stays in the menu |
 | A map, travel | A place with points on it, and scenes that go back to it |
-| Days, time of day | A value, and the light of `@place` |
+| A calendar, time of day | A value shown as `date`, and the light of `@place` |
 | A minigame, a puzzle, a fight | `@play`, which gives one value back |
+| Exploring a room, looking for clues | A place with points on it, and conditions that take away the ones already seen |
+| Little time to think | `-> caught after 6s`, after the choices |
+| An opening, a scene in motion | `@play` with a video |
+| A glossary, what we know about someone | `words` in `story.json`, and `about` of a person |
 | The past, another world | `@timeline` |
 | A route that opens the second time | A value with `keep` |
 
@@ -75,6 +79,8 @@ The three that come with the engine are in `core/games.ts`, written in the same 
 | `core/direct.ts` | Turns pointing into script: dragging someone to the left writes `at left` where a person would |
 | `core/flow.ts` | Where each scene goes in the flow: a band for each chapter and each timeline |
 | `core/draw.ts`, `core/pages.ts` | One moment as a picture, and the cards and pages made of them |
+| `core/album.ts` | What a story has to find, what the player found, and the flow with only the scenes they have been to |
+| `core/merge.ts` | Joins what two hands wrote in the same file, and keeps the way each one lays out their script |
 | `core/brief.ts` | What an AI with no access to the folder needs to know, and a way to read what it answers |
 | `core/export.ts` | The whole game in one page |
 | `core/disk.ts`, `core/pack.ts`, `core/browser.ts` | The only ones that touch files or other programs |
@@ -85,17 +91,19 @@ Expo and React Native, so Android, iOS and the browser come from one codebase. I
 
 - `lib/player.ts` holds the playthrough: the progress, the lines before it, the saves. Every line saves by itself.
 - `lib/bundle.ts` finds the story: packed in the app, inside an exported page, or sent by the editor.
+- `lib/screen.ts` says how much room there is. In a browser, everything grows as one on a big screen. Ask it, and not React Native, for the size of the window.
+- `lib/pad.ts` walks from button to button with the arrows, and turns a gamepad into keys. It finds the buttons by their role and by `testID`, so a new screen needs nothing from it.
 - `components/Stage.tsx` puts together what is on the screen.
 
 ## The editor
 
 React, in the browser or in a Tauri window. `src/store.ts` holds the text of `story.json` and of every script, as they are on the disk. What is on screen is read from those texts on every change, so the views can never disagree with each other or with the files.
 
-- A change made by pointing goes through `edit()`. It changes a copy of the story, writes it back as script, and replaces only the files that came out different.
+- A change made by pointing goes through `edit()`. It changes a copy of the story, writes it back as script, and puts only the lines that came out different into the files. The spaces, the empty lines and the order someone chose stay as they were.
 - A change typed in Script goes through `type()`, straight to the text.
 - Undo keeps texts, so it covers both.
 - Everything is saved by itself, 0.4 s after the last change. There is no save button.
-- Once a second it asks when each file last changed. What another program wrote shows up by itself, and can be undone.
+- Once a second it asks when each file last changed. What another program wrote shows up by itself, and can be undone. When both wrote in the same script, both stay. If it was in the same line, the one on the screen stays, and Undo brings the other.
 - A script with something that could not be read is never rewritten from the screen, because that would lose the line. It can only be changed as text until it is fixed.
 
 | File | What it is |
@@ -110,13 +118,15 @@ React, in the browser or in a Tauri window. `src/store.ts` holds the text of `st
 
 `src/disk.ts` has two ways to the same files. In the browser, [`server.ts`](../editor/server.ts) serves the folder `stories/` of this repository, and only answers the editor's own page. On the desktop, [`main.rs`](../editor/src-tauri/src/main.rs) opens a folder anywhere on the computer. Both only write scripts, `story.json` and art in its place, and both write a second file first and then swap it in, so a crash halfway never leaves half a script.
 
-**Play** runs the engine that `npm run build:player` leaves in `editor/public/player/`, with no story inside. The editor leaves the open story in `localStorage` under `sora:preview` and opens the engine with `?preview`. It follows the story as it changes, stays on the same line, and never touches the player's saves. **Export** writes that same engine, the story and the art it uses into a single page.
+**Play** runs the engine that `npm run build:player` leaves in `editor/public/player/`, with no story inside. The editor leaves the open story in `sessionStorage` under `sora:preview` and opens the engine with `?preview`. It follows the story as it changes, stays on the same line, and never touches the player's saves. **Export** writes that same engine, the story and the art it uses into a single page.
 
 ## Adding something
 
 **First see if a value already does it.** Most systems need no code: see the table above.
 
 **A game** needs no code here either: it is a page in the folder of the story.
+
+**A screen that is the same in every story**, such as the album, goes in the engine alone. The story must not have to know about it.
 
 **A new command** goes through `core/` in this order: `types.ts`, `script.ts` (read and write), `run.ts` (what it does), `check.ts`, a test, and [SCRIPT.md](SCRIPT.md). The compiler then points at what the engine and the editor still have to show. If it can only be drawn after playing, or if it branches in the middle of a scene, it does not fit: the flow, the stage and the check all rest on that.
 
