@@ -36,6 +36,13 @@ export default function Film({ name, top }: { name: string; top: number }) {
     const timer = setTimeout(() => setStill(!moved.current), PATIENCE);
     return () => clearTimeout(timer);
   }, []);
+  // A phone already stops the video of an app nobody is looking at. A browser does not.
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const onAway = () => void (document.hidden ? video.current?.pauseAsync() : video.current?.playAsync())?.catch(() => {});
+    document.addEventListener("visibilitychange", onAway);
+    return () => document.removeEventListener("visibilitychange", onAway);
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== "web") return;

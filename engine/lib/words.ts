@@ -69,7 +69,7 @@ const en = {
   explained: "Words",
   hurry: "Choices with little time",
   hurries: ["No hurry", "With a clock"],
-  tooLate: "nothing, in time",
+  tooLate: "nothing, and the time ran out",
   keys: "Keys",
   space: "Space",
 };
@@ -142,7 +142,7 @@ const pt: typeof en = {
   explained: "Palavras",
   hurry: "Escolhas com pouco tempo",
   hurries: ["Sem pressa", "Com relógio"],
-  tooLate: "nada, a tempo",
+  tooLate: "nada, e o tempo acabou",
   keys: "Teclas",
   space: "Espaço",
 };
@@ -215,7 +215,7 @@ const es: typeof en = {
   explained: "Palabras",
   hurry: "Decisiones con poco tiempo",
   hurries: ["Sin prisa", "Con reloj"],
-  tooLate: "nada, a tiempo",
+  tooLate: "nada, y se acabó el tiempo",
   keys: "Teclas",
   space: "Espacio",
 };
