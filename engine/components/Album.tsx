@@ -83,8 +83,9 @@ function Places({ names }: { names: string[] }) {
       {names.map((name) => {
         const known = found[`places/${name}`];
         return (
-          <Pressable key={name} accessibilityRole="button" accessibilityLabel={known ? humanize(name) : words.notFound} disabled={!known} onPress={() => setOpen(name)} style={(state) => [styles.picture, { width }, (state as { hovered?: boolean }).hovered && known && styles.near]}>
-            {known ? <PlacePicture name={name} as="small" /> : <Ionicons name="lock-closed" size={22} color={colors.haze} />}
+          <Pressable key={name} accessibilityRole="button" accessibilityLabel={known ? humanize(name) : words.notFound} disabled={!known} onPress={() => setOpen(name)} style={(state) => [{ width }, (state as { hovered?: boolean }).hovered && known && styles.near]}>
+            {/* Inside, and not on the button itself: a phone makes the shape wrong when it also has to fit a row. */}
+            <View style={styles.picture}>{known ? <PlacePicture name={name} as="small" /> : <Ionicons name="lock-closed" size={22} color={colors.haze} />}</View>
           </Pressable>
         );
       })}

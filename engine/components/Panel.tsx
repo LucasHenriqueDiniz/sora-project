@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   // What it lacks in height it has in width.
   low: { maxWidth: 640 },
   wide: { maxWidth: 1040 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, paddingTop: 20 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, paddingTop: 20, paddingBottom: 8 },
   title: { fontFamily: fonts.title, fontSize: 24, color: colors.cream, flexShrink: 1 },
-  body: { padding: 24, paddingTop: 16, gap: 12 },
+  body: { padding: 24, paddingTop: 8, gap: 12 },
 });

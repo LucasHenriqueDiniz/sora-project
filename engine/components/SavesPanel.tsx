@@ -57,7 +57,7 @@ export default function SavesPanel({ mode, onClose, onOpen }: Props) {
 }
 
 function Slot({ name, save, onPress }: { name: string; save: Save | null; onPress?: () => void }) {
-  const { scenes } = usePlayer((state) => state.bundle.story);
+  const { scenes, language } = usePlayer((state) => state.bundle.story);
   const words = useWords();
   const place = save?.progress.stage.place;
   return (
@@ -77,7 +77,7 @@ function Slot({ name, save, onPress }: { name: string; save: Save | null; onPres
         <Text style={styles.line} numberOfLines={2}>
           {save ? save.line || scenes[save.progress.scene]?.name : words.empty}
         </Text>
-        {save && <Text style={styles.when}>{new Date(save.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</Text>}
+        {save && <Text style={styles.when}>{new Date(save.at).toLocaleString(language ?? "en", { dateStyle: "medium", timeStyle: "short" })}</Text>}
       </View>
     </Pressable>
   );

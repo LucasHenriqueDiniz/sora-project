@@ -83,7 +83,14 @@ export async function readData(packed: number | string): Promise<string> {
     });
   }
   const { type } = Asset.fromModule(file);
-  return `data:${TYPES[type]};base64,${await FileSystem.readAsStringAsync(await local(file), { encoding: "base64" })}`;
+  let address = await local(file);
+  // An Android app has its pictures inside itself, with a name and no address. Only a copy can be read.
+  if (!address.includes(":")) {
+    const copy = `${FileSystem.cacheDirectory}${address}`;
+    await FileSystem.copyAsync({ from: address, to: copy });
+    address = copy;
+  }
+  return `data:${TYPES[type]};base64,${await FileSystem.readAsStringAsync(address, { encoding: "base64" })}`;
 }
 const local = async (file: number) => (await Asset.fromModule(file).downloadAsync()).localUri!;
 
