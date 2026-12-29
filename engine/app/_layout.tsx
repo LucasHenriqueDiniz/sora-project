@@ -1,4 +1,4 @@
-import FontAwesome from "@expo/vector-icons/FontAwesome";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "@react-navigation/native";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import "react-native-reanimated";
 
 import { useColorScheme } from "@/components/useColorScheme";
-import { soundManager } from "@/lib/soundManager";
+import { initAudio } from "@/lib/audio";
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -23,8 +23,10 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
-    ...FontAwesome.font,
+    KiwiMaru: require("../assets/fonts/KiwiMaru-Medium.ttf"),
+    Nunito: require("../assets/fonts/Nunito-SemiBold.ttf"),
+    NunitoBold: require("../assets/fonts/Nunito-ExtraBold.ttf"),
+    ...Ionicons.font,
   });
 
   // Expo Router uses Error Boundaries to catch errors in the navigation tree.
@@ -38,17 +40,7 @@ export default function RootLayout() {
     }
   }, [loaded]);
 
-  useEffect(() => {
-    // Initialize sound system
-    async function initSound() {
-      await soundManager.init();
-    }
-    initSound();
-
-    return () => {
-      soundManager.cleanup();
-    };
-  }, []);
+  useEffect(() => initAudio(), []);
 
   if (!loaded) {
     return null;

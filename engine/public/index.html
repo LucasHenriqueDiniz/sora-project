@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>%WEB_TITLE%</title>
+    <style id="expo-reset">
+      html, body { height: 100%; }
+      body { margin: 0; overflow: hidden; background: #17122b; }
+      #root { display: flex; height: 100%; flex: 1; }
+    </style>
+  </head>
+  <body>
+    <script>
+      // Opened as a file, as the editor does: the router only knows the folder's address.
+      history.replaceState(null, "", location.href.replace("/index.html", "/"));
+    </script>
+    <noscript>Sora Engine needs JavaScript to run.</noscript>
+    <div id="root"></div>
+  </body>
+</html>
