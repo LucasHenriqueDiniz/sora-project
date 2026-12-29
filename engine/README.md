@@ -18,6 +18,17 @@ npm run build                                       # the game for the browser, 
 
 Each of these first packs a story into `story/`, because Metro only bundles files it can see in the code. That folder is made by `node ../sora.ts pack`: change the story in `stories/` instead.
 
+## An Android app
+
+```bash
+npm run apk                      # the sample, in ../out/
+npm run apk -- my-story          # another one of stories/
+```
+
+It is built on this computer, with no account and nothing sent anywhere. It needs the Android SDK, with `ANDROID_HOME` pointing at it, and Java 17 or 21. The first time takes a while and downloads about 1 GB. Each story gets its own name and id, so two of them can be on the same phone. `--arm32` builds only for old phones, in about half the time.
+
+The app is signed with a test key: good to install by hand, not for a store.
+
 ## Where things are
 
 ```
