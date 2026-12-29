@@ -1,24 +1,36 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { check } from "./check.ts";
 import { loadProject } from "./disk.ts";
+import { toMake } from "./art.ts";
+import { addLines, bringIn, nextSpeaker, readLines, sendAway, setExit, setFeeling, setMusic, setScenery, setSpeaker, toggleEffect, zoomOn } from "./direct.ts";
 import { explore } from "./explore.ts";
-import { buildGame, GAME, gameName, usedFiles } from "./export.ts";
+import { buildGame, FILE, GAME, gameName, usedFiles } from "./export.ts";
+import { exitsOf, layFlow } from "./flow.ts";
+import { artOf, BUILT_IN, gamePage } from "./games.ts";
+import { markOf, MOODS } from "./moods.ts";
 import { blankStory, readProject, stepAt, writeProject } from "./project.ts";
-import { advance, canResume, choose, currentLine, fill, frames, openChoices, start } from "./run.ts";
-import { parseScript, writeScript } from "./script.ts";
-import type { Scene, Story } from "./types.ts";
+import { advance, answer, canResume, choose, currentLine, fill, frames, openChoices, plain, shots, start, styled, waitingFor } from "./run.ts";
+import { COMMANDS, parseScript, writeScene, writeScript, writeStep } from "./script.ts";
+import { tell } from "./tell.ts";
+import { LIGHTS, MOVES, SHOWS, SPOTS, WEATHERS, type Scene, type Story, type ValueInfo } from "./types.ts";
 
 const files = ["places/street.webp", "places/school.webp", "people/rin/neutral.webp", "people/rin/happy.webp", "voices/hello.mp3", "sounds/bell.mp3", "music/calm.mp3"];
 const settings = { title: "Test", start: "one", people: { rin: { name: "Rin" } }, values: { money: { start: 0 }, met: { start: false } } };
 const read = (script: string, extra = {}) => readProject({ "story.json": JSON.stringify({ ...settings, ...extra }), "scenes/a.vn": script }, files);
+/** A story from its script alone, and its first scene. */
+const one = (script: string, values: Record<string, ValueInfo> = {}) => {
+  const { story } = read(script, { start: /^== (\w+)/m.exec(script)![1], values });
+  return { story, scene: Object.values(story.scenes)[0] };
+};
 const errors = (script: string) => check(read(script)).filter((problem) => problem.level === "error").map(({ line, message }) => `${line}: ${message}`);
 
 const EVERYTHING = `== one "The first one"
 @chapter Chapter 1: Start
 // a note
-@place street black
+@place street at night with rain black
 @music calm
 @show rin happy at left bounce
 @later 2 cut_in
@@ -56,10 +68,51 @@ Bye.
 Boo!
 `;
 
+const SYSTEMS = `== one
+@place street
+
+*Knock, knock.* Who could that be?
+@ask name What is your name?
+@play timing hits level=3 hint="Two words"
+@zoom rin
+@chat rin on computer
+rin: Hi, {name}.
+@chat end
+@zoom out
+
+* Hello -> town
+
+== town
+@timeline Past
+@place street at sunset
+
+* School at 30,40.5 -> late [if hits >= 2]
+* Home at 70,55 -> end
+* Stay here -> town
+
+== late
+@place school
+
+Too late.
+
+-> end
+
+== end
+@timeline end
+@place school at memory with petals
+
+Bye.
+@later stop late
+
+@ending "Over"
+`;
+
 test("writing a script gives back what was read", () => {
-  const { scenes, problems } = parseScript(EVERYTHING, "a");
-  assert.deepEqual(problems, []);
-  assert.equal(writeScript(scenes), EVERYTHING);
+  for (const text of [EVERYTHING, SYSTEMS]) {
+    const { scenes, problems } = parseScript(text, "a");
+    assert.deepEqual(problems, []);
+    assert.equal(writeScript(scenes), text);
+  }
 });
 
 test("what is half written can still be read, so the editor can go on with it", () => {
@@ -111,7 +164,7 @@ test("errors say the line and what to write", () => {
 });
 
 test("all the mistakes come at once", () => {
-  assert.equal(errors("== one\n@place nowhere\nzoe: Hi {nothing}.\n@sound none\n-> nowhere").length, 5);
+  assert.equal(errors("== one\n@place stret\nzoe: Hi {nothing}.\n@sound bel\n-> nowhere").length, 5);
 });
 
 const project = read(EVERYTHING);
@@ -123,7 +176,7 @@ test("a line, a choice, its effects and the ending", () => {
   assert.equal(fill("It is {money} o'clock.", turn.progress.values), "It is 0 o'clock.");
   assert.equal(turn.progress.music, "calm");
   assert.deepEqual(turn.progress.stage.people, [{ who: "rin", face: "happy", at: "left" }]);
-  assert.deepEqual(turn.cues, [{ do: "enter", scene: "one" }, { do: "move", who: "rin", move: "bounce" }]);
+  assert.deepEqual(turn.cues, [{ do: "enter", scene: "one" }, { do: "music", name: "calm" }, { do: "move", who: "rin", move: "bounce" }]);
 
   turn = advance(story, turn.progress);
   assert.equal(currentLine(story, turn.progress)?.voice, "hello");
@@ -145,6 +198,97 @@ test("a line, a choice, its effects and the ending", () => {
   assert.deepEqual(turn.progress.ended, { title: "Over", text: "That was it." });
 });
 
+const systems = readProject(
+  { "story.json": JSON.stringify({ ...settings, values: { name: { start: "" }, hits: { start: 0, keep: true } } }), "scenes/a.vn": SYSTEMS },
+  files
+);
+
+test("a game, a question and a conversation stop the story, and leave what they gave", () => {
+  const { story } = systems;
+  assert.deepEqual(check(systems).filter((problem) => problem.level === "error"), []);
+  let { progress } = advance(story, start(story).progress);
+  assert.equal(waitingFor(story, progress)?.do, "ask");
+  assert.equal(advance(story, progress).progress, progress, "waits for an answer");
+  ({ progress } = answer(story, progress, "Ana"));
+  assert.equal(waitingFor(story, progress)?.do, "play");
+  ({ progress } = answer(story, progress, "3"));
+  assert.equal(progress.values.hits, 3, "in the kind the value has");
+  assert.equal(progress.stage.zoom, "rin");
+  assert.deepEqual(progress.stage.chat, { name: "rin", on: "computer", lines: [{ who: "rin", text: "Hi, Ana." }] });
+  assert.ok(canResume(story, progress));
+  ({ progress } = choose(story, progress, openChoices(story, progress)[0]));
+  assert.deepEqual(progress.chats?.rin, [{ who: "rin", text: "Hi, Ana." }, { text: "Hello", you: true }], "picking a choice sends it");
+  assert.equal(progress.timeline, "Past");
+  assert.deepEqual(openChoices(story, progress).map((choice) => choice.spot), [{ x: 30, y: 40.5 }, { x: 70, y: 55 }, undefined]);
+  ({ progress } = choose(story, progress, openChoices(story, progress)[1]));
+  assert.equal(progress.timeline, undefined);
+  assert.deepEqual([progress.stage.light, progress.stage.weather], ["memory", "petals"]);
+});
+
+test("a game at the end of a scene leads to its choices or its exit, and is only played once", () => {
+  const { story } = read("== one\n@place street\nHi.\n@play timing money\n* Go -> two\n== two\n@place street\n@play timing met\n-> three\n== three\n@place street\nBye.\n@ending \"The End\"");
+  let { progress } = advance(story, start(story).progress);
+  ({ progress } = answer(story, progress, 2));
+  assert.equal(waitingFor(story, progress), null);
+  assert.equal(openChoices(story, progress).length, 1);
+  assert.ok(canResume(story, progress));
+  ({ progress } = answer(story, choose(story, progress, openChoices(story, progress)[0]).progress, true));
+  assert.equal(progress.scene, "three");
+  assert.equal(progress.values.met, true);
+});
+
+test("the ways to each ending count what games give, and what is left from the time before", () => {
+  const { story } = read(
+    `== one\n@place street\nHi.\n@play timing money\n-> secret [if met]\n-> good [if money >= 3]\n-> bad\n${["good", "bad", "secret"].map((id) => `== ${id}\n@place street\nBye.\n@set met = true\n@ending "${id}"`).join("\n")}`,
+    { values: { money: { start: 0 }, met: { start: false, keep: true } } }
+  );
+  assert.deepEqual(explore(story).endings.map(({ title, picks, kept }) => [title, picks, kept]), [
+    ["good", ["money=3"], {}],
+    ["bad", ["money=2"], {}],
+    ["secret", ["money=3"], { met: true }],
+  ]);
+});
+
+test("what has no file yet waits to be made, and a slip in its name is still caught", () => {
+  const story = "== one\n@place station at night\n@show rin angry\n@show zoe\nrin smile: Hi.\nzoe furious: Hi.\n@play fishing money\n@play timing met\n@ending \"x\"";
+  const project = read(story, { people: { rin: { name: "Rin" }, zoe: { name: "Zoe" } }, wanted: { "people/zoe": "Tall" } });
+  assert.deepEqual(check(project), []);
+  assert.deepEqual(toMake(project).map(({ path, about, uses }) => [path, about, uses]), [
+    ["people/zoe/neutral", "Tall", 1],
+    ["places/station", undefined, 1],
+    ["games/fishing", undefined, 1],
+  ]);
+  assert.equal(markOf(project.library, "rin", "angry"), "💢");
+  assert.equal(markOf(project.library, "rin", "smile"), undefined, "there is a happy picture");
+  assert.match(errors(story.replace("@show zoe", "@place staton").replace(/zoe.*\n/, ""))[0], /^4: There is no place called staton\. Did you mean station\?/);
+  assert.match(errors("== one\n@place street\n@show rin hapy\nHi.\n@ending \"x\"")[0], /^3: There is no face of rin called hapy\. Did you mean happy\?/);
+});
+
+test("pictures of a face in motion are not faces of their own", () => {
+  const { library } = readProject({}, ["people/rin/happy.webp", "people/rin/happy-talk.webp", "people/rin/happy-blink.webp", "people/rin/model.vrm", "people/zoe/small-talk.webp"]);
+  assert.deepEqual(library.people, { rin: { happy: "people/rin/happy.webp" }, zoe: { "small-talk": "people/zoe/small-talk.webp" } });
+  assert.deepEqual(library.moving, { "people/rin/happy.webp": { talk: "people/rin/happy-talk.webp", blink: "people/rin/happy-blink.webp" } });
+  assert.deepEqual(library.models, { rin: "people/rin/model.vrm" });
+});
+
+test("a game gets what it asks for, inside its own page", () => {
+  const html = '<!doctype html><html><head><title>x</title></head><body><script>sora.art("places/street"); sora.end(1)</script></body></html>';
+  assert.deepEqual(artOf(html), ["places/street"]);
+  const page = gamePage(html, { values: { a: "</script>" }, options: {}, wants: "number", art: {}, language: "en" });
+  assert.ok(page.startsWith("<!doctype html><html><head><meta charset"));
+  assert.equal(page.match(/<\/script>/g)?.length, 2);
+});
+
+test("the words in a text can lean or stand out", () => {
+  assert.deepEqual(styled("*Hm.* I said **no**, 2 * 3 * 4."), [{ text: "Hm.", style: "italic" }, { text: " I said " }, { text: "no", style: "bold" }, { text: ", 2 * 3 * 4." }]);
+  assert.equal(plain("*Hm.* **No**"), "Hm. No");
+});
+
+test("moments that look the same share one picture", () => {
+  const { scenes } = parseScript("== one\n@place street\nA.\nB.\n@show rin\nrin: C.\nrin happy: D.\nE.", "a");
+  assert.deepEqual(shots(scenes.one).map((shot) => shot.frames.length), [2, 1, 2]);
+});
+
 test("starting at a line sets the stage up to it", () => {
   assert.deepEqual(stepAt(project, "a", 11), { scene: "one", step: 6 });
   assert.deepEqual(stepAt(project, "scenes/a.vn", 10), { scene: "one", step: 6 }, "a command belongs to the line after it");
@@ -154,7 +298,7 @@ test("starting at a line sets the stage up to it", () => {
 });
 
 test("every picture of a scene can be drawn without playing", () => {
-  assert.deepEqual(frames(story.scenes.one).map(({ say, stage }) => [say.text, stage.people.length]), [
+  assert.deepEqual(frames(story.scenes.one).map(({ on, stage }) => ["text" in on && on.text, stage.people.length]), [
     ["It is {money} o'clock.", 1],
     ["Hi: there!", 1],
     ["rin: is how a line starts.", 1],
@@ -191,10 +335,237 @@ test("an exported game has everything it needs inside, and nothing it does not",
   const bytes = (content: string) => new TextEncoder().encode(content);
   const page = await buildGame({ story, library }, async (address) => bytes(player[address]), async (file) => bytes(file));
   assert.ok(!page.includes("/player/"));
-  assert.equal(page.match(/<\/script>/g)?.length, 2);
-  const data = JSON.parse(new RegExp(`id="${GAME}">(.*?)</script>`).exec(page)![1]) as { story: Story; files: Record<string, string> };
+  // The story, the engine, and one for each file.
+  assert.equal(page.match(/<\/script>/g)?.length, 6);
+  const data = JSON.parse(new RegExp(`id="${GAME}">(.*?)</script>`).exec(page)![1]) as { story: Story };
   assert.deepEqual(data.story, story);
-  assert.equal(data.files["places/street.webp"], `data:image/webp;base64,${btoa("places/street.webp")}`);
+  assert.ok(page.includes(`${FILE}="places/street.webp">data:image/webp;base64,${btoa("places/street.webp")}</script>`));
   assert.ok(page.includes('money = "$&"'));
   assert.equal(gameName(' Who? Me/You: "Now"... '), "Who Me You Now.html");
+});
+
+test("directing a scene writes what a person would", () => {
+  const { scene } = one(`== a
+@place street
+@show rin at left
+rin: Hi.
+The cat runs.
+rin: Wait!`);
+  const now = () => writeScene("a", scene).split("\n").slice(1).filter(Boolean);
+
+  // Whoever talks feels it in the line. The others need a step of their own, and only one.
+  let at = setFeeling(scene, 2, "rin", "happy");
+  at = setFeeling(scene, at, "aiko", "sad");
+  at = setFeeling(scene, at, "aiko", "angry");
+  assert.equal(at, 3);
+  assert.deepEqual(now().slice(1, 4), ["@show rin at left", "@show aiko angry", "rin happy: Hi."]);
+
+  // The light changes the step that is there. A new one comes in only later on.
+  at = setScenery(scene, at, { light: "night" });
+  assert.equal(now()[0], "@place street at night");
+  at = setScenery(scene, 4, { weather: "rain" });
+  assert.deepEqual(now().slice(4, 6), ["@place street at night with rain", "The cat runs."]);
+  // Going back to how it was takes it away again.
+  at = setScenery(scene, at, { weather: undefined });
+  assert.deepEqual([at, now()[4]], [4, "The cat runs."]);
+  // Another place does not take the light along.
+  at = setScenery(scene, at, { place: "home" });
+  assert.equal(now()[4], "@place home");
+
+  // Someone who comes in and goes away at once was never there.
+  at = bringIn(scene, at, "cat", "right");
+  assert.equal(now()[5], "@show cat at right fade");
+  at = sendAway(scene, at, "cat");
+  at = sendAway(scene, at, "rin");
+  at = zoomOn(scene, at, "aiko");
+  at = zoomOn(scene, at);
+  at = toggleEffect(scene, at, "shake");
+  assert.deepEqual(now().slice(4), ["@place home", "@hide rin", "@shake", "The cat runs.", "rin: Wait!"]);
+  at = bringIn(scene, at, "rin", "center");
+  assert.deepEqual(now().slice(4, 7), ["@place home", "@shake", "@show rin at center"]);
+
+  // The music of a moment can be another one, silence, or whatever was playing.
+  at = setMusic(scene, 2, "jazzy");
+  at = setMusic(scene, at, "");
+  assert.deepEqual([at, now()[2]], [3, "@music stop"]);
+  at = setMusic(scene, at, undefined);
+  assert.deepEqual([at, now()[2]], [2, "@show aiko angry"]);
+
+  // The end of a scene is a moment too, with everything still on stage.
+  const end = scene.steps.length;
+  assert.equal(setFeeling(scene, end, "rin", "sad"), end + 1);
+  assert.equal(writeStep(scene.steps[end]), "@show rin sad");
+});
+
+test("lines pasted from somewhere else find who says them", () => {
+  const people = { rin: { name: "Rin" }, teacher: { name: "Dona Célia" } };
+  assert.deepEqual(readLines("The bell rings.\n\nRin (happy): Hi!\nrin sad: Oh...\n  dona celia:  Sit down: now.\nBob: Who?\nAt 10:30 it rains.", people), [
+    { do: "say", text: "The bell rings." },
+    { do: "say", who: "rin", face: "happy", text: "Hi!" },
+    { do: "say", who: "rin", face: "sad", text: "Oh..." },
+    { do: "say", who: "teacher", text: "Sit down: now." },
+    { do: "say", text: "Bob: Who?" },
+    { do: "say", text: "At 10:30 it rains." },
+  ]);
+});
+
+test("the next to talk is whoever was talking with this one", () => {
+  const next = (script: string) => {
+    const { scene } = one(`== one\n${script}`);
+    return nextSpeaker(scene, scene.steps.length - 1);
+  };
+  assert.equal(next("It rains.\nIt rains a lot."), undefined);
+  assert.equal(next("It rains.\nrin: Hi!"), "rin");
+  assert.equal(next("rin: Hi!\nIt rains.\nkai: Hey."), "rin");
+  assert.equal(next("rin: Hi!\nkai: Hey.\nIt rains."), "kai");
+  assert.equal(next("@show kai\nkai: Bye!\n@hide kai\nrin: Oh."), "rin");
+});
+
+test("whoever talks for the first time comes in, and only then", () => {
+  const people = { rin: { name: "Rin" }, kai: { name: "Kai" }, me: { name: "Me", you: true } };
+  const { scene } = one("== one\n@place street\n\nHello.\n\\");
+  let at = setSpeaker(scene, 1, "rin", people);
+  assert.equal(at, 2);
+  at = addLines(scene, 3, [{ do: "say", who: "kai", face: "happy", text: "Hi!" }, { do: "say", who: "me", text: "Hey." }, { do: "say", who: "rin", text: "Bye." }], people);
+  assert.equal(at, scene.steps.length - 1);
+  assert.equal(writeScene("one", scene), "== one\n@place street\n@show rin fade\n\nrin: Hello.\n@show kai fade\nkai happy: Hi!\nme: Hey.\nrin: Bye.\n");
+  // Sent away on purpose, they may still talk from somewhere else.
+  at = addLines(scene, sendAway(scene, at, "kai"), [{ do: "say", who: "kai", text: "From here." }], people);
+  assert.equal(writeScene("one", scene).split("\n").slice(-4).join("|"), "@hide kai|rin: Bye.|kai: From here.|");
+});
+
+test("every way out of a scene can be led somewhere else", () => {
+  const { scene } = one(`== a
+Hi.
+@later 2 cat
+-> shop [if money >= 5]
+-> home
+
+== b
+* Yes -> home
+    @later 1 cat
+* No -> shop
+
+== cat
+Meow.
+
+== home
+@ending "Home"
+
+== shop
+Open.`);
+  const { b, home } = one(`== b
+* Yes -> home
+    @later 1 cat
+* No -> shop
+
+== home
+@ending "Home"`).story.scenes;
+  setExit(scene, "river", "go-0");
+  setExit(scene, "river", "later-1");
+  setExit(scene, "school");
+  assert.deepEqual(exitsOf(scene).map(({ key, to }) => [key, to]), [["go-0", "river"], ["go-1", "school"], ["later-1", "river"]]);
+  setExit(scene, "", "go-1");
+  setExit(scene, "", "later-1");
+  setExit(scene, "", "go-0");
+  assert.deepEqual([exitsOf(scene), scene.go], [[], undefined]);
+
+  setExit(b, "river", "choice-1");
+  setExit(b, "river", "later-0-0");
+  setExit(b, "nowhere");
+  assert.deepEqual(exitsOf(b).map(({ key, to }) => [key, to]), [["choice-0", "home"], ["later-0-0", "river"], ["choice-1", "river"]]);
+  setExit(b, "", "choice-0");
+  assert.equal(b.choices![0].text, "Yes");
+
+  // An ending that goes on is not the end any more.
+  setExit(home, "b");
+  assert.deepEqual([home.ending, home.go], [undefined, [{ to: "b" }]]);
+});
+
+test("a story lies down as a flow, with arrows ahead and names for the way back", () => {
+  const { story } = one(`== map
+Where to?
+* Shop -> shop
+* River -> river
+* Home -> home
+
+== shop
+Closed.
+-> map
+
+== river
+@later 2 home
+Wet.
+-> bridge
+
+== bridge
+Old.
+-> home
+
+== home
+@ending "Home"
+
+== attic
+Dust.
+@ending "Attic"`);
+  const flow = layFlow(story, () => 200);
+  const { map, shop, river, bridge, home, attic } = flow.cards;
+  assert.deepEqual([map.x, shop.x, river.x], [0, shop.x, shop.x]);
+  assert.ok(map.y === shop.y && river.y > shop.y && bridge.y === river.y && home.x > bridge.x, "the first way goes straight ahead");
+  assert.deepEqual(shop.exits, [{ key: "go-0", to: "map", if: undefined, arrow: false }]);
+  assert.deepEqual(flow.arrows.map(({ from, to }) => `${from}>${to}`).sort(), ["bridge>home", "map>home", "map>river", "map>shop", "river>bridge", "river>home"]);
+  assert.ok(flow.arrows.every(({ points }) => points.every(([, y], index) => !index || y === points[index - 1][1] || points[index][0] === points[index - 1][0])), "every arrow only turns in corners");
+  assert.equal(flow.rows.at(-1)!.chapter, "Nobody gets here");
+  assert.ok(attic.y > home.y);
+
+  // Nothing covers anything.
+  const cards = Object.values(flow.cards);
+  for (const a of cards) for (const b of cards) if (a !== b) assert.ok(a.x !== b.x || a.y >= b.y + b.height || b.y >= a.y + a.height, `${a.id} and ${b.id}`);
+
+  // A long chapter goes on in the next row, cut where the fewest arrows cross.
+  const { story: long } = one(Array.from({ length: 9 }, (_, index) => `== s${index}\nA line.\n${index < 8 ? `-> s${index + 1}` : '@ending "End"'}`).join("\n\n"));
+  assert.deepEqual([...new Set(Object.values(layFlow(long, () => 200, 4).cards).map((card) => card.row))], [0, 1, 2]);
+});
+
+test("a story can be told without a screen", () => {
+  const { story } = one(`== a
+@set money +5
+Hello, {who}.
+@play fish fish
+rin: {fish}! [if fish > 2]
+* Go -> b
+    @later 1 c
+
+== b
+@later 1 c
+One.
+Two.
+-> d
+
+== c
+rin sad: Boo.
+
+== d
+@ending "Bye" You had {money}.`, { money: { start: 0 }, who: { start: "Ana" }, fish: { start: 0 } });
+  const told = tell(story, { picks: ["fish=3", "1"] }).join("\n");
+  assert.match(told, /Hello, Ana\.\n {2}▶ fish, which gives fish\n {2}> fish=3\n {2}\(fish: 0 → 3\)\n {2}Rin: 3!/);
+  assert.match(told, /\(in 1 line, C cuts in\)/);
+  assert.match(told, /== c\n {2}\[nowhere\]\n {2}Rin \(sad\): Boo\./);
+  assert.match(told, /ENDING Bye: You had 5\.\n {2}money 5, who Ana, fish 3$/);
+  assert.match(tell(story, {}).at(-1)!, /Waiting for fish\. Go on with --pick fish=1/);
+  assert.throws(() => tell(story, { picks: ["1"] }), /the story waits for fish/);
+});
+
+test("the guide shows everything a story can have, and what it shows works", () => {
+  const guide = fs.readFileSync(path.join(import.meta.dirname, "../docs/SCRIPT.md"), "utf8");
+  const blocks = [...guide.matchAll(/^```(\w*)\n([\s\S]*?)^```$/gm)].map(([, kind, text]) => ({ kind, text }));
+  const settings = blocks.find((block) => block.kind === "json")!.text;
+  const scripts = blocks.filter((block) => !block.kind && /^(==|@|\/\/)/.test(block.text)).map((block) => block.text);
+  assert.ok(scripts.length >= 4);
+  assert.deepEqual(readProject({ "story.json": settings, "scenes/a.vn": scripts[0] }, []).problems, []);
+  for (const script of scripts) assert.deepEqual(parseScript(script.startsWith("@") ? `== one\n${script}` : script, "a").problems, []);
+
+  const said = (word: string) => new RegExp(`(^|[^\\w-])${word}([^\\w-]|$)`).test(guide);
+  const words = [...Object.keys(COMMANDS).map((name) => `@${name}`), ...LIGHTS, ...WEATHERS, ...SPOTS, ...MOVES.filter((move) => move !== "cut"), ...SHOWS, ...Object.keys(MOODS), ...Object.keys(BUILT_IN)];
+  assert.deepEqual(words.filter((word) => !said(word)), []);
 });

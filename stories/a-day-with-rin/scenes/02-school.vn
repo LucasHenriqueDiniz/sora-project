@@ -123,7 +123,7 @@ rin: No, I... I need to find a bathroom!
 @sound door-close
 You run back to school and lock the bathroom door just in time.
 @sound stomach
-\*Embarrassing sounds*
+*Embarrassing sounds*
 rin neutral: That was close...
 @place cafe
 aiko: You're okay, right?

@@ -1,0 +1,79 @@
+{
+  "title": "A Tour of Sora",
+  "author": "Sora Engine",
+  "language": "en",
+  "start": "hello",
+  "cover": "park",
+  "people": {
+    "sora": {
+      "name": "Sora",
+      "color": "#ffb59a"
+    },
+    "kai": {
+      "name": "Kai",
+      "color": "#9fd8ff"
+    },
+    "you": {
+      "name": "You",
+      "you": true
+    }
+  },
+  "values": {
+    "player_name": {
+      "start": "Alex"
+    },
+    "coins": {
+      "start": 3,
+      "label": "Coins",
+      "show": "money",
+      "always": true
+    },
+    "energy": {
+      "start": 2,
+      "label": "Energy",
+      "show": "bar",
+      "max": 5
+    },
+    "kai_likes": {
+      "start": 0,
+      "show": "friend",
+      "who": "kai"
+    },
+    "umbrella": {
+      "start": false,
+      "label": "Umbrella",
+      "show": "item",
+      "about": "It has a cat on it. The cat has an umbrella too."
+    },
+    "fish": {
+      "start": 0,
+      "label": "Fish",
+      "show": "item",
+      "about": "Fresh from the river."
+    },
+    "asked_kai": {
+      "start": false
+    },
+    "tours": {
+      "start": 0,
+      "keep": true
+    }
+  },
+  "wanted": {
+    "places/park": "A park on a hill with one big tree. The town is far below.",
+    "places/town_map": "The town from above, drawn like a map: a shop on the left, the river in the middle, the station on the right.",
+    "places/shop": "A small shop, full to the ceiling.",
+    "places/river": "A slow river with a wooden pier.",
+    "places/station": "An old train station with a clock.",
+    "people/sora": "The guide. Short hair, a big smile, always moving.",
+    "people/kai": "A quiet friend with headphones.",
+    "items/umbrella": "A closed yellow umbrella with a cat on it.",
+    "items/fish": "A small silver fish."
+  },
+  "credits": [
+    {
+      "what": "Story",
+      "who": "Sora Engine"
+    }
+  ]
+}

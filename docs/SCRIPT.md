@@ -1,23 +1,23 @@
 # Writing a story
 
-A story is a folder. The names of the files are the names the script uses, so nothing has to be registered anywhere.
+A story is a folder of plain text. Say who is in it and where it happens, and then just tell it: what someone says, what they feel, where they go. The engine takes care of how that looks.
 
 ```
 stories/my-story/
-├── story.json           title, people, values
-├── scenes/
-│   ├── 01-morning.vn    the script, in as many files as you like
-│   └── 02-school.vn
-├── places/street.webp               @place street
-├── people/rin/happy.webp            @show rin happy
-├── music/jazzy.mp3                  @music jazzy
-├── sounds/school-bell.mp3           @sound school-bell
-└── voices/hello.mp3                 @voice hello
+├── story.json                title, people, values
+├── scenes/01-morning.vn      the script, in as many files as you like
+├── places/street.webp        @place street
+├── people/rin/happy.webp     rin happy: Hello!
+├── items/old_key.webp        a value called old_key, that the player carries
+├── games/fishing.html        @play fishing
+├── music/jazzy.mp3           @music jazzy
+├── sounds/school-bell.mp3    @sound school-bell
+└── voices/hello.mp3          @voice hello
 ```
 
-Pictures are `webp`, `png`, `jpg` or `jpeg`. Sounds are `mp3`, `ogg`, `wav` or `m4a`. File names use letters, numbers, `-` and `_`.
+The name of a file is the name the script uses, so nothing is registered anywhere. Names take letters, numbers, `-` and `_`.
 
-`node sora.ts new stories/my-story "My Story"` starts one that already plays.
+**No picture is needed to start.** The engine draws a place or a person that has none, with the name on it, and `check` keeps the list of what is still to make. Write first, draw later.
 
 ## A whole script
 
@@ -26,37 +26,32 @@ Pictures are `webp`, `png`, `jpg` or `jpeg`. Sounds are `mp3`, `ogg`, `wav` or `
 
 == morning_walk "Morning walk"
 @chapter Chapter 1: Morning
-@place street
+@place street at morning
 @music jazzy
-@show rin fade
+@show rin
 
 It's a beautiful morning.
 rin happy: I hope today will be a good day.
-
--> money_on_the_ground
-
-== money_on_the_ground
-@place street
-
-Something catches your eye. It's a ¥1000 bill!
+Something shines on the ground. It's a ¥1000 bill!
 
 * Take the money -> finders_keepers
     @set money +1000
     @notice You got ¥1000
 * Leave it there -> honest
-* Ask Rin -> ask_rin [if rin_bond >= 2]
+* Ask Rin -> ask_rin [if rin_likes >= 5]
 
 == honest
-@place street
-@show rin happy
+@place street at morning
+@show rin proud
 
 rin: You did the right thing.
+@set rin_likes +5
 
 -> good_day [if saved_cat and money >= 100]
 -> plain_day
 
 == plain_day
-@place street
+@place street at sunset with rain
 
 The day goes by.
 
@@ -69,16 +64,16 @@ The day goes by.
 
 A scene starts with `== its_id "Its name"`. The name is only for people, and can be left out: `morning_walk` reads as "Morning walk".
 
-**A scene runs straight from top to bottom, and only branches at its end.** That is what lets every picture of the story be drawn without playing it. Anything that depends on a choice goes in the scene the choice leads to.
+**A scene runs straight from top to bottom, and only branches at its end.** That is what lets every picture of the story be drawn without playing it. What depends on a choice goes in the scene the choice leads to.
 
-**A scene starts on an empty stage.** It says its place and who is there again, even when the scene before was in the same spot. The music is the exception: it keeps playing until another `@music`.
+**A scene starts on an empty stage.** It says its place and who is there again, even when the scene before was in the same spot. The music is the exception: it goes on until another `@music`.
 
 A scene ends in one of three ways:
 
 | Ending | Written |
 |---|---|
-| Goes on | `-> next_scene`. With conditions, one per line, the first that holds wins. Leave the last one without a condition. |
-| Asks | `* What the player picks -> scene`, once per choice. They show up on the last line of the scene. |
+| Goes on | `-> next_scene`. With conditions, one per line, the first that holds wins. Leave the last one without a condition |
+| Asks | `* What the player picks -> scene`, once per choice. They show up on the last line of the scene |
 | Ends the story | `@ending "Title" The text under it.` |
 
 Indented under a choice goes what picking it does: `@set`, `@notice`, `@sound` and `@later`. Nothing else, because the scene is over by then.
@@ -88,38 +83,132 @@ Indented under a choice goes what picking it does: `@set`, `@notice`, `@sound` a
 | Written | Means |
 |---|---|
 | `It's a beautiful morning.` | The narrator |
-| `rin: Hello.` | Rin, with the face she already had |
-| `rin happy: Hello.` | Rin, who changes to `people/rin/happy` |
+| `rin: Hello.` | Rin, who goes on feeling the same |
+| `rin happy: Hello.` | Rin, who is happy from here on |
 | `You have {money}.` | The value goes in the text, without its unit: write `¥{money}` |
+| `That was *so* close. **Run!**` | Italics and bold |
 | `\rin: is how a line starts.` | `\` keeps a line of the narrator from being read as something else |
 
 One line of the file is one box of text on the screen. Keep it under about 140 letters, so it fits on a phone.
 
-Who talks has to be on stage for their face to show. A voice from outside just needs to be in `people` of `story.json`.
+Who talks has to be on stage for their face to show. A voice from outside only needs to be in `people` of `story.json`.
+
+## What people feel
+
+Write the feeling after the name, and the person shows it: `rin angry: Go away!` or `@show rin angry`.
+
+`neutral` `happy` `laughing` `excited` `love` `shy` `smug` `sad` `crying` `worried` `scared` `surprised` `angry` `confused` `thinking` `bored` `sleepy` `pain`
+
+Words close to these work too, in English, Portuguese and Spanish: `proud`, `furious`, `triste`. Any other name, such as `uniform`, is a picture of its own.
+
+How it shows depends on what is in the folder of the person. The script stays the same:
+
+| In `people/rin/` | What the player sees |
+|---|---|
+| Nothing | A doll with her name. A mark such as 💢 and a small movement say what she feels |
+| `neutral.webp` | Her picture, with the mark and the movement |
+| `happy.webp`, `sad.webp`... | The picture of the feeling |
+| `happy-talk.webp` and `happy-blink.webp`, next to `happy.webp` | Her mouth moves while the words come out, and she blinks. An animated `webp` or `gif` plays too |
+| `model.vrm` | A 3D body. It makes every face by itself, talks, blinks and breathes. [VRoid Studio](https://vroid.com/en/studio) makes one for free |
+
+So one picture per person is enough for a whole story. A 3D body moves in the browser. An app for phones uses pictures of it, which `node sora.ts faces rin` takes.
+
+## Where it happens
+
+One picture of a place is enough for any hour and any weather:
+
+`@place street at night with rain`
+
+- **Light:** `at morning`, `sunset`, `night`, `dark` or `memory`. With none, the picture as it is.
+- **Weather:** `with rain`, `storm`, `snow`, `petals`, `leaves`, `fog` or `fireflies`.
+- **How it comes:** it fades. Add `cut`, or `black` to go through a dark screen.
+
+`@place black` and `@place white` need no picture.
 
 ## Commands
 
 | Command | Notes |
 |---|---|
 | `@chapter Chapter 1: Morning` | A card over the screen when the scene opens |
-| `@place street` | Add `cut`, or `black` to go through a dark screen. It fades otherwise |
-| `@show rin happy at left bounce` | Only the name is needed. Face: a file in `people/rin/`, `neutral` when there is one. Spot: `far-left`, `left`, `center`, `right`, `far-right`. Move: `fade`, `bounce`, `shake`, `slide`. Use it again on someone already there to move them or change their face |
+| `@place street at night` | See above |
+| `@show rin happy at left bounce` | Only the name is needed. Spot: `far-left`, `left`, `center`, `right`, `far-right`. Move: `fade`, `slide`, `bounce`, `jump`, `nod`, `shake`, `tremble`, `sink`. Use it again on someone already there to move them or change what they feel |
 | `@hide rin`, `@hide all` | |
-| `@music jazzy`, `@music stop` | |
+| `@zoom rin`, `@zoom out` | The camera gets close to someone |
+| `@shake`, `@flash` | The screen |
+| `@music jazzy`, `@music stop` | It plays twice, rests, and comes back when the music changes. Add `loop` for what never rests, such as rain or a crowd |
 | `@sound school-bell` | |
 | `@voice hello` | Goes right before the line it belongs to |
-| `@shake`, `@flash` | The screen |
 | `@notice You got ¥100` | A small message on top of the scene |
 | `@set money +100` | Also `-100`, `= 5`, `= true`, `= false`, `= "text"` |
-| `@later 3 cat_jumpscare` | Three lines from now, that scene cuts in, wherever the story is. If it has no exit, the story goes back to where it was |
+| `@later 3 cat_jumpscare` | Once three more lines have gone by, that scene comes in before the next scene opens. If it has no exit, the story then goes on to where it was going. `@later stop cat_jumpscare` calls it off |
+
+## Games, questions, messages and maps
+
+Each of these goes in the middle of a scene, and the story goes on from there.
+
+**A game** gives back one value: a number, or if the player won.
+
+```
+@play timing fish level=2 rounds=3
+kai excited: {fish} fish! [if fish >= 2]
+```
+
+`fish` is a value of `story.json`. What comes after it are options for the game. Three games come with the engine:
+
+| Game | Options | Gives back |
+|---|---|---|
+| `timing`: stop the light inside the mark | `level` from 1 to 5, `rounds` | How many went in, or if at least half did |
+| `memory`: find the pairs | `pairs` from 2 to 10, `time` in seconds | How many were found, or if all were |
+| `code`: a lock or a password | `answer`, `tries`, `hint="two words"` | If it opened, or the tries that were left |
+
+Any other is a page in `games/`: see [Making a game](#making-a-game). Until it is there, the player picks the result from a list, so the story can already be played.
+
+**A question** puts what the player writes in a value that starts as text:
+
+`@ask player_name What is your name?`
+
+**Messages.** After `@chat rin` the lines are messages on a phone, until `@chat end` or the end of the scene. `@chat rin on computer` is a computer. A name that is nobody's, such as `@chat School club`, is a group. The lines of the narrator are notes in the middle, and what the player picks is what they send. Each conversation keeps what was said before, and the player can read it again in the menu.
+
+```
+@chat rin
+rin: are you awake?
+
+* Yes -> awake
+* (Say nothing) -> asleep
+```
+
+**A map** is a place with points on it. Give each choice where it is on the picture, in percent from the left and from the top:
+
+```
+== town
+@place town_map
+
+* School at 22,58 -> school_gate
+* Beach at 80,62 -> beach [if has_bike]
+```
+
+To let the player come and go, end the other scenes with `-> town`.
+
+## Another time
+
+`@timeline Ten years ago` puts a scene, and the ones after it in the file, in another time. `@timeline end` comes back. The player sees the name over the screen, and the flow draws those scenes in a band of their own. Values are the same in all of them, so what happens in the past can open something in the present.
 
 ## Values and conditions
 
 Every value is in `story.json`, with what it starts as. A name that is not there is an error, so a typo never becomes a silent bug.
 
-A condition goes at the end of a line, a command, a choice or an exit: `[if money >= 100 and not met_cat]`. It takes `==`, `!=`, `>`, `>=`, `<`, `<=`, `and` and `not`. There is no `or`: write two exits instead.
+A condition goes at the end of a line, a command, a choice or an exit: `[if money >= 100 and not met_cat]`. It takes `==`, `!=`, `>`, `>=`, `<`, `<=`, `and` and `not`. There is no `or`: write two exits instead. What has a condition is skipped when it does not hold.
 
-A line with a condition is skipped when it does not hold.
+A value stays hidden from the player until it says how to show:
+
+| `"show"` | What the player sees |
+|---|---|
+| `"money"`, `"number"` | The number, with `unit` before it |
+| `"bar"` | A bar, full at `max`. It never goes past it, nor below zero |
+| `"friend"` | Who it is about, from `who`, and how close they are. It gets warmer at 5 and at 20, and turns cold at -10 |
+| `"item"` | A thing in the bag, once it is `true` or more than zero. Its picture is in `items/`, and `about` says what it is |
+
+They are all in the menu of the game. `"always": true` keeps one on the screen too. `"keep": true` makes a value survive the end of the story, for what only a second time through can open.
 
 ## story.json
 
@@ -127,19 +216,63 @@ A line with a condition is skipped when it does not hold.
 {
   "title": "My Story",
   "author": "Shown under the title",
+  "language": "en",
   "start": "morning_walk",
   "cover": "street",
   "theme": "jazzy",
   "people": {
-    "rin": { "name": "Rin", "color": "#ff9b73" }
+    "rin": { "name": "Rin", "color": "#ff9b73" },
+    "me": { "name": "Me", "you": true }
   },
   "values": {
-    "money": { "start": 0, "label": "Wallet", "unit": "¥", "show": "money" },
-    "rin_bond": { "start": 0, "show": "friend", "who": "rin" },
+    "money": { "start": 0, "label": "Wallet", "unit": "¥", "show": "money", "always": true },
+    "energy": { "start": 5, "show": "bar", "max": 10 },
+    "rin_likes": { "start": 0, "show": "friend", "who": "rin" },
+    "old_key": { "start": false, "show": "item", "about": "It smells like the sea." },
+    "player_name": { "start": "Alex" },
     "saved_cat": { "start": false }
+  },
+  "wanted": {
+    "places/street": "A quiet street with a vending machine, seen from the sidewalk",
+    "people/rin": "Pink short hair, school uniform, always in a hurry",
+    "games/fishing": "Pull the rod when the fish bites"
   },
   "credits": [{ "what": "Music", "who": "Someone" }]
 }
 ```
 
-`cover` is a place and `theme` is a music, both for the title screen. `coverFocus`, from 0 to 1, says which part of the cover a phone keeps in view. `show` puts a value in the phone menu of the game: `money`, `friend` (needs `who`) or `number`. The ones without it stay hidden from the player. `label` is the name they see there and `unit` goes before the number.
+- `language` is the one of the buttons of the game: `en`, `pt` or `es`.
+- `cover` is a place and `theme` is a music, both for the title screen. `coverFocus`, from 0 to 1, says which part of the cover a phone keeps in view.
+- `label` is the name of a value for the player. With none, `old_key` reads as "Old key".
+- `you` marks who the player is. Their messages go on the other side of a chat.
+- `wanted` says what each thing still to make should be. Use the path the file will have, without its ending, or `people/rin` for how she looks in every picture.
+
+## Files
+
+Pictures are `webp`, `png`, `jpg`, `jpeg` or `gif`. Sounds are `mp3`, `ogg`, `wav` or `m4a`.
+
+- **Places** fill the screen: 1920×1080 is a good size. A phone standing up shows the middle of it.
+- **People** have a see-through background and no empty border. They stand behind the text, cut at the legs, so the whole body or down to the knees both work. Keep every picture of someone the same size.
+- **Something small**, such as a cat, is a picture as wide as it is tall. It sits on top of the text instead.
+
+## Making a game
+
+A game is one web page in `games/`, with everything inside it. The engine opens it in a room apart, over the scene, with an object called `sora`:
+
+| | |
+|---|---|
+| `sora.end(result)` | Call it once, when the game is over. The story goes on with the result |
+| `sora.values.money` | What the story remembers |
+| `sora.options.level` | What the script asked for. It may be missing |
+| `sora.art("places/street")` | The address of a picture or sound of the story. Write the name whole, inside the quotes |
+| `sora.language` | `en`, `pt`, `es`... |
+
+The background, the text and the buttons already look like the rest of the game. This is a whole one, `games/coin.html`:
+
+```html
+<h1>Heads or tails?</h1>
+<button onclick="sora.end(Math.random() < 0.5)">Heads</button>
+<button onclick="sora.end(Math.random() < 0.5)">Tails</button>
+```
+
+It has to work by touch, on a screen of any size, and with no internet. `node sora.ts brief --game fishing` writes all of this down for an AI to make one.

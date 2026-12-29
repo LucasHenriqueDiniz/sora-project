@@ -1,0 +1,46 @@
+== hello
+@chapter Stop 1: People and places
+// Every scene of this tour shows one thing the engine does. Keep the script open next to the game.
+@place park at morning with petals
+@show sora happy slide
+
+sora: Hi, I'm Sora! Nobody has drawn me yet, so you see a doll with my name on it.
+sora: This park has no picture either. A story runs from its first line, and the art can come any day.
+@ask player_name What is your name?
+sora excited: Nice to meet you, {player_name}!
+
+-> feelings
+
+== feelings
+@place park at morning with petals
+@show sora
+
+sora thinking: The script only says what I feel. The word goes next to my name.
+sora happy: Happy.
+sora angry: Angry!
+sora shy: A little shy...
+sora sleepy: Or about to fall asleep.
+sora: One picture of me is enough for all of that. With one for each feeling, or with a 3D body, the *same lines* use them.
+@zoom sora
+sora smug: The camera can come close.
+@zoom out
+@show kai worried at right slide
+kai: Sora... it's getting late.
+
+-> weather
+
+== weather "Light and weather"
+@place park at sunset with leaves
+@show sora at left
+@show kai at right
+
+sora: One picture of a place is enough too. Look, a sunset.
+@place park at night with fireflies
+kai happy: And night. With **fireflies**.
+@place park at dark with storm
+@shake
+kai scared: And a storm!
+@hide kai
+sora laughing: Kai always runs. Come on, there is a town down there.
+
+-> town
