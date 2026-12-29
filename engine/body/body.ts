@@ -13,7 +13,7 @@ export interface Body {
   enter: (room: HTMLElement) => void;
   leave: () => void;
   set: (state: { face?: string; talking: boolean }) => void;
-  /** A still of a feeling, as a PNG with nothing behind. */
+  /** A still of a feeling, with nothing behind. */
   photograph: (face: string | undefined, part?: "talk" | "blink") => string;
 }
 export type OpenBody = (address: string) => Promise<Body>;
@@ -190,7 +190,7 @@ const open: OpenBody = async (address) => {
       camera.aspect = SIZE.width / SIZE.height;
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
-      const picture = canvas.toDataURL("image/png");
+      const picture = canvas.toDataURL("image/webp", 0.92);
       state = before;
       mouth = blink = 0;
       fit();

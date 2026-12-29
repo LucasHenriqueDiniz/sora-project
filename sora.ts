@@ -224,9 +224,9 @@ const commands: Record<string, () => void | Promise<void>> = {
       for (const mood of Object.keys(MOODS)) {
         for (const part of [undefined, "talk", "blink"]) {
           const data = await page.run<string>(`body.then((one)=>one.photograph(${JSON.stringify(mood)},${JSON.stringify(part)}))`);
-          writeSafely(path.join(folder, "people", who, `${mood}${part ? `-${part}` : ""}.png`), Buffer.from(data.split(",")[1], "base64"));
+          writeSafely(path.join(folder, "people", who, `${mood}${part ? `-${part}` : ""}.webp`), Buffer.from(data.split(",")[1], "base64"));
         }
-        console.log(`people/${who}/${mood}.png`);
+        console.log(`people/${who}/${mood}.webp`);
       }
     });
   },
