@@ -18,7 +18,7 @@ import ReactFlow, {
 } from "reactflow";
 import { setExit } from "@core/direct.ts";
 import { CARD, layFlow, pathOf, portOf, type Arrow, type Card, type Row } from "@core/flow.ts";
-import { bodyOf, drawCard, timelineColor } from "@core/pages.ts";
+import { drawCard, sizesOf, timelineColor } from "@core/pages.ts";
 import { linkTo, nameOf, useDrawn } from "./art";
 import { useStudio } from "./store";
 
@@ -94,7 +94,7 @@ function Canvas() {
   const { setViewport, getViewport, setCenter, viewportInitialized } = useReactFlow();
   const room = useRef<HTMLDivElement>(null);
   const columns = useColumns(room);
-  const flow = useMemo(() => layFlow(story, (scene) => bodyOf(scene, words), columns ?? 4), [story, words, columns]);
+  const flow = useMemo(() => layFlow(story, sizesOf(story, words), columns ?? 4), [story, words, columns]);
 
   // A long story has hundreds of these. Picking a card does not draw them again.
   const drawn = useMemo(() => new Map(Object.values(flow.cards).map((card) => [card.id, drawCard(project, card, linkTo, words)])), [flow, project, words]);

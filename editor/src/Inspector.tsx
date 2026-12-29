@@ -69,7 +69,7 @@ export function Preview() {
   const { project, scene: id, step, select, play, setView } = useStudio();
   const scene = project.story.scenes[id];
   if (!scene) return null;
-  const { all, index, frame, at, stage } = momentAt(scene, step);
+  const { all, index, frame, at, stage } = momentAt(scene, step, project.story.people);
   const line = frame?.on.do === "say" ? frame.on : undefined;
   return (
     <div className="preview">
@@ -203,7 +203,7 @@ export function AddStep({ kinds, onAdd, label = "Something else" }: { kinds: Ste
 }
 
 function Steps({ id, scene, change }: SectionProps) {
-  const { step: current, select } = useStudio();
+  const { project, step: current, select } = useStudio();
   const [focus, setFocus] = useState<number | null>(null);
 
   const add = (at: number, step: Step) => {
@@ -212,7 +212,7 @@ function Steps({ id, scene, change }: SectionProps) {
     setFocus(step.do === "say" ? at : null);
   };
   const addLine = (at: number) => {
-    const who = nextSpeaker(scene, at - 1);
+    const who = nextSpeaker(scene, at - 1, project.story.people);
     add(at, { do: "say", ...(who && { who }), text: "" });
   };
   const next = scene.steps.length ? Math.min(current, scene.steps.length - 1) + 1 : 0;
@@ -385,7 +385,7 @@ export function StepFields({ step, set }: { step: Step; set: (part: Partial<Step
           <PersonPick label="Who comes in" value={step.who} onChange={(who) => who && set({ who, face: undefined })} />
           <FacePick who={step.who} value={step.face} none="Usual face" onChange={(face) => set({ face })} />
           <Pick label="Where" value={step.at} none="Anywhere" options={named(SPOTS)} onChange={(at) => set({ at: at as Spot | undefined })} />
-          <Pick label="How" value={step.move} none="Just there" options={named(MOVES).filter(([id]) => id !== "cut")} onChange={(move) => set({ move: move as Move | undefined })} />
+          <Pick label="How" value={step.move === "fade" ? undefined : step.move} none="Fades in" options={named(MOVES).flatMap(([id, name]) => (id === "fade" ? [] : [[id, id === "cut" ? "All at once" : name]]))} onChange={(move) => set({ move: move as Move | undefined })} />
         </>
       );
     case "hide":

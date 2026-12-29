@@ -1,11 +1,11 @@
 import { listArt, type Piece } from "./art.ts";
 import { describeStep, drawCondition, drawMoment, drawWords, MARK_SMALL, MOMENT_STYLE } from "./draw.ts";
-import { CARD, layFlow, pathOf, type Card, type Flow } from "./flow.ts";
+import { CARD, layFlow, pathOf, type Card, type Flow, type Sizes } from "./flow.ts";
 import type { Project } from "./project.ts";
-import { frames, shots } from "./run.ts";
-import { humanize } from "./script.ts";
+import { shots } from "./run.ts";
+import { humanize, writeCondition } from "./script.ts";
 import { escape, itemPicture, personPicture, placePicture } from "./standin.ts";
-import type { Scene } from "./types.ts";
+import type { Scene, Story } from "./types.ts";
 
 /** Pages that show a whole story without playing it. The cards of the flow are the same in the editor. */
 
@@ -18,9 +18,14 @@ const ENDING = 36;
 /** How many of its pictures a card shows before it only counts them. */
 const THUMBS = 4;
 
-/** How tall a card is without its exits. With `lines`, it has everything that is said in it. */
-export function bodyOf(scene: Scene, lines = false): number {
-  const all = shots(scene);
+/** How tall the parts of a card are. With `lines`, it has everything that is said in it. */
+export const sizesOf = (story: Story, lines = false): Sizes => ({
+  body: (scene) => bodyOf(story, scene, lines),
+  exit: ({ text, if: only, arrow }) => (text === undefined ? 6 : 12 + 18 * (lines ? rowsOf(`${text}${only ? ` if ${humanize(writeCondition(only))}` : ""}`) : 1)) + (arrow ? 0 : 24),
+});
+
+function bodyOf({ people }: Story, scene: Scene, lines: boolean): number {
+  const all = shots(scene, people);
   const ending = scene.ending ? (lines && scene.ending.text ? ENDING + rowsOf(scene.ending.text) * 18 : ENDING) : 0;
   if (!lines) return CARD.picture + (all.length > 1 ? STRIP : 0) + FACTS + ending;
   let from = 0;
@@ -42,7 +47,7 @@ const rowsOf = (text: string) => Math.ceil((text.length + 2) / 33);
 export function drawCard(project: Told, card: Card, link: Link, lines = false): string {
   const { story } = project;
   const scene = story.scenes[card.id];
-  const all = shots(scene);
+  const all = shots(scene, story.people);
   const picture = (index: number) => {
     const last = index === all.length - 1;
     const { stage, frames: here } = all[index];
@@ -53,12 +58,12 @@ export function drawCard(project: Told, card: Card, link: Link, lines = false): 
   const title = `<h3>${escape(scene.name)}</h3>`;
   const ending = scene.ending ? `<div class="ending"><b>${escape(scene.ending.title)}</b>${lines && scene.ending.text ? `<p>${escape(scene.ending.text)}</p>` : ""}</div>` : "";
   const exits = card.exits
-    .filter((exit) => exit.text !== undefined || !exit.arrow)
+    .filter((exit) => exit.height)
     .map((exit) => {
       const target = story.scenes[exit.to];
       const there = exit.arrow ? "" : `<button data-to="${exit.to}">${target ? `${isBack(story.scenes, card.id, exit.to) ? "↩" : "↓"} ${escape(target.name)}` : "nowhere yet"}</button>`;
       const only = exit.key.startsWith("choice") && exit.if ? drawCondition(exit.if) : "";
-      return `<li class="${exit.later ? "later" : exit.key.startsWith("choice") ? "choice" : "way"}" data-exit="${exit.key}">${exit.text === undefined ? "" : `<span>${escape(exit.text || "Empty choice")}${only}</span>`}${there}</li>`;
+      return `<li class="${exit.later ? "later" : exit.key.startsWith("choice") ? "choice" : "way"}" data-exit="${exit.key}" style="height:${exit.height}px">${exit.text === undefined ? "" : `<span>${escape(exit.text || "Empty choice")}${only}</span>`}${there}</li>`;
     })
     .join("");
   const foot = `${ending}${exits ? `<ul>${exits}</ul>` : ""}`;
@@ -81,7 +86,7 @@ export function drawCard(project: Told, card: Card, link: Link, lines = false): 
 }
 
 function factsOf(scene: Scene): string[] {
-  const said = frames(scene).filter(({ on }) => on.do === "say").length;
+  const said = scene.steps.filter((step) => step.do === "say").length;
   const has = (what: string) => scene.steps.some((step) => step.do === what);
   const games = scene.steps.flatMap((step) => (step.do === "play" ? `▶ ${humanize(step.game)}` : []));
   return [
@@ -110,7 +115,7 @@ export interface Sheet {
   html: string;
   width: number;
   height: number;
-  /** Where the page can be cut without going through anything. */
+  /** Where the page can be cut without going through a card. */
   cuts: number[];
 }
 
@@ -128,7 +133,7 @@ const EDGE = 28;
 export function flowPage(project: Told, { link, lines, scenes: only, columns = 4 }: FlowOptions): Sheet {
   const { story } = project;
   const shown = only ? { ...story, start: only.includes(story.start) ? story.start : only[0], scenes: Object.fromEntries(Object.entries(story.scenes).filter(([id]) => only.includes(id))) } : story;
-  const flow = layFlow(shown, (scene) => bodyOf(scene, lines), columns, Boolean(only));
+  const flow = layFlow(shown, sizesOf(story, lines), columns, Boolean(only));
   const cards = Object.values(flow.cards).map(
     (card) => `<article class="card${lines ? " long" : ""}" id="${card.id}" style="left:${card.x}px;top:${card.y}px;height:${card.height}px">${drawCard({ ...project, story }, card, link, lines)}</article>`
   );
@@ -138,8 +143,21 @@ export function flowPage(project: Told, { link, lines, scenes: only, columns = 4
     html: page(story.title, `<main style="width:${flow.width}px;height:${flow.height}px">${rows.join("")}${drawArrows(flow)}${cards.join("")}</main>`),
     width: flow.width + EDGE * 2,
     height,
-    cuts: [...flow.rows.slice(1).map((row) => row.y + EDGE + 44 - CARD.between / 2), height],
+    cuts: [...cutsOf(flow).map((cut) => cut + EDGE + 44), height],
   };
+}
+
+/** Halfway between a card, or the name of a chapter, and the ones under it. */
+function cutsOf({ cards, rows }: Flow): number[] {
+  const names = rows.filter((row) => row.chapter || row.timeline).map(({ y }) => ({ y, height: CARD.title }));
+  let end = 0;
+  return [...Object.values(cards), ...names]
+    .sort((a, b) => a.y - b.y)
+    .flatMap(({ y, height }) => {
+      const cut = y > end ? [(end + y) / 2] : [];
+      end = Math.max(end, y + height);
+      return cut;
+    });
 }
 
 export function drawArrows(flow: Flow): string {
@@ -193,12 +211,12 @@ export const CARD_STYLE = `
 .card .ending:before{content:"Ending";margin-right:8px;font-size:12px;opacity:.75}
 .card .ending b{font-weight:800}
 .card ul{list-style:none}
-.card li{display:flex;align-items:center;gap:8px;height:${CARD.exit}px;padding:0 14px;border-top:1px solid rgba(255,238,222,.1);background:#35295c}
-.card li>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card li{display:flex;flex-wrap:wrap;align-items:center;align-content:center;row-gap:3px;padding:0 14px;border-top:1px solid rgba(255,238,222,.1);background:#35295c}
+.card li>span{flex:0 0 100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card.long li>span{white-space:normal}
 .card li.way{background:#2b2150;color:#c3b6dc}
 .card li.later{background:#2b2150;color:#a9e4dd}
-.card li button{max-width:62%;margin-left:auto;padding:2px 10px;border:0;border-radius:11px;background:rgba(169,228,221,.16);color:#a9e4dd;font:inherit;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-.card li button:only-child{max-width:100%}
+.card li button{max-width:100%;margin-left:auto;padding:2px 10px;border:0;border-radius:11px;background:rgba(169,228,221,.16);color:#a9e4dd;font:inherit;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .card i{color:#ffb89c;font-style:normal;font-size:12px}
 .card em{font-style:italic}
 .card.long{display:flex;flex-direction:column}

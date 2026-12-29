@@ -84,7 +84,7 @@ function complete(context: CompletionContext) {
     if (name === "show") {
       if (at === 1) return names(people);
       if (/\bat [\w-]*$/.test(rest)) return names(SPOTS);
-      return names([...faces(rest.split(/\s+/)[0]), "at", ...MOVES]);
+      return names([...faces(rest.split(/\s+/)[0]), "at", ...MOVES.filter((move) => move !== "fade")]);
     }
     if (name === "music") return names(at === 1 ? ["stop", ...Object.keys(library.music)] : ["loop"]);
     if (name === "sound") return names(Object.keys(library.sounds));

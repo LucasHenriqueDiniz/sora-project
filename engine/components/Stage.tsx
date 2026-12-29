@@ -3,10 +3,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, BackHandler, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { markOf } from "@core/moods.ts";
 import { currentLine, fill, openChoices, placeActors, plain, waitingFor } from "@core/run.ts";
 import type { Choice, Progress } from "@core/types.ts";
 import { colors, fonts, WIDE } from "@/constants/theme";
 import { click, playMusic, playSound, playVoice } from "@/lib/audio";
+import { faceFile } from "@/lib/bundle";
 import { isTyping } from "@/lib/keys";
 import { usePlayer } from "@/lib/player";
 import { useSettings } from "@/lib/settings";
@@ -15,6 +17,7 @@ import Backdrop from "./Backdrop";
 import ChapterCard from "./ChapterCard";
 import Chat from "./Chat";
 import Game from "./Game";
+import Head from "./Head";
 import LogPanel from "./LogPanel";
 import MuteButton from "./MuteButton";
 import Notices from "./Notices";
@@ -44,7 +47,7 @@ export default function Stage({ progress }: { progress: Progress }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [hidden, setHidden] = useState(false);
 
-  const { people, light, weather, how, zoom, chat } = progress.stage;
+  const { people, player, light, weather, how, zoom, chat } = progress.stage;
   const line = currentLine(story, progress);
   const stop = waitingFor(story, progress);
   const text = line ? fill(line.text, progress.values) : "";
@@ -163,11 +166,17 @@ export default function Stage({ progress }: { progress: Progress }) {
     return () => listener.remove();
   }, []);
 
+  const cast = useCast(actors);
+  const through = cues.some((cue) => cue.do === "enter") && how ? how : "fade";
+
   const face = actors.find(({ actor }) => actor.who === zoom);
   const near = useCamera(face && { x: face.x, y: small[zoom!] ? 1 - (boxHeight + smallHeight(height) / 2) / height : 0.29 }, width, height, motion);
 
   const speaker = line?.who ? story.people[line.who]?.name ?? line.who : null;
   const speakerOnStage = !chat && people.some((actor) => actor.who === line?.who);
+  /** The player is not in the picture, so their face goes next to their name. */
+  const me = !speakerOnStage && line?.who && story.people[line.who]?.you ? line.who : undefined;
+  const feeling = player?.who === me ? player?.face : undefined;
   const corner = { top: insets.top + 14 };
   const top = corner.top + 58;
   // On a computer the picture itself has the names of the points. On a phone they are in the list, by number.
@@ -179,12 +188,14 @@ export default function Stage({ progress }: { progress: Progress }) {
       <Animated.View style={[styles.picture, { transform: [{ translateX: quake }] }]}>
         <Animated.View style={[styles.picture, near]}>
           <Backdrop stage={progress.stage} />
-          {actors.map(({ actor, x }) => (
+          {cast.map(({ actor, x, leaving }) => (
             <Sprite
               key={actor.who}
               actor={actor}
               x={x}
               stage={{ width, height }}
+              through={through}
+              leaving={leaving}
               crowded={people.length > 1}
               dimmed={speakerOnStage && actor.who !== line?.who}
               talking={!done && !chat && actor.who === line?.who}
@@ -225,7 +236,13 @@ export default function Stage({ progress }: { progress: Progress }) {
             <View style={styles.dialogue} pointerEvents="none">
               {speaker && (
                 <View style={[styles.nameTag, story.people[line.who!]?.color ? { backgroundColor: story.people[line.who!].color } : null]}>
+                  {me && faceFile(bundle, me, feeling) !== undefined && (
+                    <View style={styles.portrait}>
+                      <Head who={me} face={feeling} size={52} />
+                    </View>
+                  )}
                   <Text style={styles.name}>{speaker}</Text>
+                  {me && line.face && <Text style={styles.sign}>{markOf(library, me, line.face)}</Text>}
                 </View>
               )}
               <View style={styles.box}>
@@ -254,6 +271,26 @@ export default function Stage({ progress }: { progress: Progress }) {
       {sheet === "save" && <SavesPanel mode="save" onClose={() => setSheet(null)} />}
     </View>
   );
+}
+
+type Placed = ReturnType<typeof placeActors>[number];
+
+/** Who is in the picture and, for a moment, whoever has just left it. */
+function useCast(actors: Placed[]): (Placed & { leaving: boolean })[] {
+  const before = useRef<Placed[]>([]);
+  const [left, setLeft] = useState<Placed[]>([]);
+  const gone = (from: Placed[]) => from.filter((one) => !actors.some(({ actor }) => actor.who === one.actor.who));
+  const names = actors.map(({ actor }) => actor.who).join();
+  const leaving = [...gone(left), ...gone(before.current).filter((one) => !left.some(({ actor }) => actor.who === one.actor.who))];
+  useEffect(() => {
+    setLeft(leaving);
+    const timer = setTimeout(() => setLeft([]), 450);
+    return () => clearTimeout(timer);
+    // Only when someone comes or goes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [names]);
+  useEffect(() => void (before.current = actors));
+  return [...actors.map((one) => ({ ...one, leaving: false })), ...leaving.map((one) => ({ ...one, leaving: true }))];
 }
 
 /** Brings the picture close to a face, given from 0 to 1 across the screen, and never past its own edges. */
@@ -330,7 +367,12 @@ const styles = StyleSheet.create({
     marginLeft: 16,
     marginBottom: -14,
     zIndex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
+  portrait: { marginVertical: -16, marginLeft: -24, borderRadius: 29, borderWidth: 3, borderColor: colors.cream },
+  sign: { fontFamily: fonts.strong, fontSize: 16, lineHeight: 25, color: colors.ink },
   name: { fontFamily: fonts.title, fontSize: 18, lineHeight: 25, color: colors.ink },
   box: {
     minHeight: 122,

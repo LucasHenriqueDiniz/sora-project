@@ -117,7 +117,9 @@ export function check({ story, library, marks, lines, problems }: Project): Prob
           if (one.who) {
             person(line, one.who);
             face(line, one.who, one.face);
-            if (one.face && !stage.has(one.who) && !chat) say(line, `${one.who} is not on stage, so this face does not show. Use @show ${one.who} ${one.face} first.`, "warning");
+            if (one.face) used.add(`people/${one.who}`);
+            // What they feel brings them in, unless they are the player or it comes by phone.
+            if (one.face && !chat && !story.people[one.who]?.you) stage.add(one.who);
           } else say(line, meant(one.text, story), "warning");
           if (one.voice) say(line, missing("voice", "voices", one.voice, library.voices));
           break;

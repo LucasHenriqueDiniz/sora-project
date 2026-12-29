@@ -23,9 +23,9 @@ You already have the umbrella. There is not much else to see here. [if umbrella]
 
 == river
 @place river at sunset
-@show kai happy
+// Kai is not here yet. The feeling next to a name is all it takes to bring someone in.
 
-kai: You came! Hold this rod. Stop the light inside the mark.
+kai happy: You came! Hold this rod. Stop the light inside the mark.
 // A game gives a value back, and the story goes on. This one comes with the engine.
 @play timing fish level=2 rounds=3
 @set energy -1

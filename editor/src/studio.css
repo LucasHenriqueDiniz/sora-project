@@ -1082,6 +1082,10 @@ i {
 .studio .name-tag.nobody {
   background: var(--dusk);
 }
+.studio .name-tag > span {
+  padding-right: 12px;
+  color: var(--ink);
+}
 .studio .name-tag select {
   width: auto;
   field-sizing: content;

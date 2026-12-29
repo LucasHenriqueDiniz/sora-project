@@ -4,6 +4,7 @@ import type { Stage } from "@core/types.ts";
 import { colors } from "@/constants/theme";
 import { placeFile, source } from "@/lib/bundle";
 import { usePlayer } from "@/lib/player";
+import { DARK } from "./Sprite";
 import { StandInPlace } from "./StandIn";
 import Tint from "./Tint";
 import Weather from "./Weather";
@@ -26,7 +27,7 @@ export default function Backdrop({ stage }: { stage: Stage }) {
     if (how === "cut") return setBelow(now);
     fade.setValue(0);
     const to = (value: Animated.Value, toValue: number, duration: number) => Animated.timing(value, { toValue, duration, useNativeDriver: true });
-    const animation = how === "black" ? Animated.sequence([to(dark, 1, 350), to(fade, 1, 1), to(dark, 0, 450)]) : to(fade, 1, 450);
+    const animation = how === "black" ? Animated.sequence([to(dark, 1, DARK), to(fade, 1, 1), to(dark, 0, 450)]) : to(fade, 1, 450);
     animation.start(({ finished }) => finished && setBelow(now));
     return () => {
       animation.stop();

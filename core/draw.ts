@@ -1,4 +1,4 @@
-import { markOf } from "./moods.ts";
+import { markOf, signOf } from "./moods.ts";
 import { tintStyle, weatherPicture } from "./look.ts";
 import type { Project } from "./project.ts";
 import { fill, placeActors, styled } from "./run.ts";
@@ -85,7 +85,9 @@ export function drawWords({ story }: Pick<Project, "story">, on: Stop): string {
     .map(({ text, style }) => (style ? `<${style === "bold" ? "strong" : "em"}>${escape(text)}</${style === "bold" ? "strong" : "em"}>` : escape(text)))
     .join("");
   const person = story.people[on.who ?? ""];
-  return `<p${on.who ? "" : ' class="told"'}>${on.who ? `<b${person?.color ? ` style="color:${escape(person.color)}"` : ""}>${escape(person?.name ?? on.who)}</b> ` : ""}${words || "…"}${only}</p>`;
+  // Nobody sees the player in the picture.
+  const sign = person?.you && signOf(on.face);
+  return `<p${on.who ? "" : ' class="told"'}>${on.who ? `<b${person?.color ? ` style="color:${escape(person.color)}"` : ""}>${escape(person?.name ?? on.who)}</b> ${sign ? `${sign} ` : ""}` : ""}${words || "…"}${only}</p>`;
 }
 
 export const drawCondition = (condition: Condition | undefined) => (condition?.length ? ` <i>if ${escape(humanize(writeCondition(condition)).replace(/^./, (letter) => letter.toLowerCase()))}</i>` : "");

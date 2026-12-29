@@ -1,4 +1,4 @@
-import type { Actor, Ask, Choice, Condition, Cue, Go, Message, Play, Progress, Say, Scene, Spot, Stage, Step, Stop, Story, Test, Turn, Value } from "./types.ts";
+import type { Actor, Ask, Choice, Condition, Cue, Go, Message, Person, Play, Progress, Say, Scene, Spot, Stage, Step, Stop, Story, Test, Turn, Value } from "./types.ts";
 
 /**
  * The rules of a playthrough, as pure functions: progress in, progress out. The engine,
@@ -35,16 +35,15 @@ export const everyStep = (story: Story): Step[] => Object.values(story.scenes).f
 export const everyTest = (story: Story): Test[] =>
   [...everyStep(story), ...Object.values(story.scenes).flatMap((scene) => [...(scene.choices ?? []), ...(scene.go ?? [])])].flatMap((one) => one.if ?? []);
 
-/** What the picture looks like after a step. */
-export function pose(stage: Stage, step: Step): Stage {
+type People = Record<string, Person>;
+
+/** What the picture looks like after a step. Whoever says what they feel has to be there to show it, so they come in. */
+export function pose(stage: Stage, step: Step, people: People): Stage {
   switch (step.do) {
     case "place":
       return { ...stage, place: step.place, light: step.light, weather: step.weather, how: step.how };
-    case "show": {
-      const there = stage.people.find((actor) => actor.who === step.who);
-      const actor: Actor = { who: step.who, face: step.face ?? there?.face, at: step.at ?? there?.at };
-      return { ...stage, people: there ? stage.people.map((one) => (one === there ? actor : one)) : [...stage.people, actor] };
-    }
+    case "show":
+      return { ...stage, people: withActor(stage.people, step) };
     case "hide":
       return { ...stage, people: step.who === "all" ? [] : stage.people.filter((actor) => actor.who !== step.who) };
     case "zoom":
@@ -52,13 +51,25 @@ export function pose(stage: Stage, step: Step): Stage {
     case "chat":
       return { ...stage, chat: step.name ? { name: step.name, on: step.on, lines: [] } : undefined };
     case "say": {
-      const people = step.who && step.face ? stage.people.map((actor) => (actor.who === step.who ? { ...actor, face: step.face } : actor)) : stage.people;
-      const chat = stage.chat && { ...stage.chat, lines: [...stage.chat.lines, { ...(step.who && { who: step.who }), text: step.text }] };
-      return { ...stage, people, ...(chat && { chat }) };
+      const { who, face, text } = step;
+      const chat = stage.chat && { ...stage.chat, lines: [...stage.chat.lines, { ...(who && { who }), text }] };
+      const said = { ...stage, ...(chat && { chat }) };
+      if (!who || !face) return said;
+      if (stage.people.some((actor) => actor.who === who)) return { ...said, people: withActor(stage.people, { who, face }) };
+      // The player looks through their own eyes, and a message comes from somewhere else.
+      if (people[who]?.you) return { ...said, player: { who, face } };
+      return chat ? said : { ...said, people: withActor(stage.people, { who, face }) };
     }
     default:
       return stage;
   }
+}
+
+/** Someone comes in, or changes in the place they have. */
+function withActor(people: Actor[], { who, face, at }: Actor): Actor[] {
+  const there = people.find((actor) => actor.who === who);
+  const actor: Actor = { who, face: face ?? there?.face, at: at ?? there?.at };
+  return there ? people.map((one) => (one === there ? actor : one)) : [...people, actor];
 }
 
 export const SPOT: Record<Spot, number> = { "far-left": 0.1, left: 0.27, center: 0.5, right: 0.73, "far-right": 0.9 };
@@ -83,19 +94,19 @@ export interface Frame {
 }
 
 /** Every moment of a scene, in order, as if every condition held. */
-export function frames(scene: Scene): Frame[] {
+export function frames(scene: Scene, people: People): Frame[] {
   let stage = EMPTY;
   return scene.steps.flatMap((step, index) => {
-    stage = pose(stage, step);
+    stage = pose(stage, step, people);
     return isStop(step) ? [{ step: index, on: step, stage }] : [];
   });
 }
 
 /** The moments of a scene, with the ones that share a picture together. */
-export function shots(scene: Scene): { stage: Stage; frames: Frame[] }[] {
+export function shots(scene: Scene, people: People): { stage: Stage; frames: Frame[] }[] {
   const found: { stage: Stage; frames: Frame[] }[] = [];
-  const look = ({ chat, ...stage }: Stage) => JSON.stringify([stage, chat?.name]);
-  for (const frame of frames(scene)) {
+  const look = ({ chat, player, ...stage }: Stage) => JSON.stringify([stage, chat?.name]);
+  for (const frame of frames(scene, people)) {
     const last = found[found.length - 1];
     if (last && look(last.stage) === look(frame.stage)) {
       last.frames.push(frame);
@@ -255,22 +266,22 @@ function act(story: Story, { progress, cues }: Turn, step: Step): Turn {
       return { progress: keep(story, progress, step.name, step.how === "=" ? step.value : step.how === "+" ? now + Number(step.value) : now - Number(step.value)), cues };
     }
     case "chat": {
-      const stage = pose(progress.stage, step);
+      const stage = pose(progress.stage, step, story.people);
       return { progress: { ...progress, stage: stage.chat ? { ...stage, chat: { ...stage.chat, lines: progress.chats?.[step.name] ?? [] } } : stage }, cues };
     }
     case "say": {
       const said = { ...step, text: fill(step.text, progress.values) };
       const talk = progress.stage.chat?.name;
       const told = talk ? tell(progress, talk, { ...(step.who && { who: step.who }), text: said.text }) : progress;
-      return { progress: { ...told, stage: pose(progress.stage, said) }, cues };
+      return { progress: { ...told, stage: pose(progress.stage, said, story.people) }, cues };
     }
     case "show":
       return {
-        progress: { ...progress, stage: pose(progress.stage, step) },
-        cues: step.move && step.move !== "cut" ? [...cues, { do: "move", who: step.who, move: step.move }] : cues,
+        progress: { ...progress, stage: pose(progress.stage, step, story.people) },
+        cues: step.move ? [...cues, { do: "move", who: step.who, move: step.move }] : cues,
       };
     default:
-      return { progress: { ...progress, stage: pose(progress.stage, step) }, cues };
+      return { progress: { ...progress, stage: pose(progress.stage, step, story.people) }, cues };
   }
 }
 

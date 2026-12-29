@@ -41,6 +41,8 @@ kai happy: And night. With **fireflies**.
 @shake
 kai scared: And a storm!
 @hide kai
+// The player looks through their own eyes, so what they feel goes next to their name.
+you surprised: Hey! Where did Kai go?
 sora laughing: Kai always runs. Come on, there is a town down there.
 
 -> town

@@ -16,6 +16,7 @@ export type Condition = Test[];
 
 export const SPOTS = ["far-left", "left", "center", "right", "far-right"] as const;
 export type Spot = (typeof SPOTS)[number];
+/** With none, people fade in, the same as `fade`. */
 export const MOVES = ["fade", "slide", "bounce", "jump", "nod", "shake", "tremble", "sink", "cut"] as const;
 export type Move = (typeof MOVES)[number];
 export const TRANSITIONS = ["fade", "cut", "black"] as const;
@@ -207,6 +208,8 @@ export interface Stage {
   weather?: Weather;
   how?: Transition;
   people: Actor[];
+  /** What the player feels, while they are not in the picture. It shows next to their words. */
+  player?: Actor;
   /** Who the picture is close to. */
   zoom?: string;
   chat?: { name: string; on?: "computer"; lines: Message[] };

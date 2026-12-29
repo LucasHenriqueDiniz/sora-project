@@ -52,9 +52,11 @@ export function findFace(faces: Record<string, string> | undefined, face: string
   return mood && Object.keys(faces).find((one) => moodOf(one) === mood);
 }
 
+/** The mark of a feeling. */
+export const signOf = (face: string | undefined): string | undefined => MOODS[moodOf(face) ?? ""]?.mark;
+
 /** The mark that says what the picture of someone does not. */
-export const markOf = ({ people, models }: Library, who: string, face: string | undefined): string | undefined =>
-  models[who] || findFace(people[who], face) ? undefined : MOODS[moodOf(face) ?? ""]?.mark;
+export const markOf = ({ people, models }: Library, who: string, face: string | undefined): string | undefined => (models[who] || findFace(people[who], face) ? undefined : signOf(face));
 
 /** How someone moves when they start to feel like this, when no picture of it is there to show it. */
 export const moveOf = ({ people, models }: Library, who: string, face: string | undefined): Move | undefined =>

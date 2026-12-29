@@ -33,23 +33,27 @@ export default function Chat({ chat, writing, floor, top, onPress, children }: P
   const room = height - floor - top - 12;
 
   return (
-    <Animated.View
-      style={[
-        styles.device,
-        computer ? styles.computer : styles.phone,
-        { top, height: wide ? Math.min(room, computer ? 640 : 720) : room, width: wide ? (computer ? Math.min(860, width * 0.86) : 390) : width - 20 },
-        { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] },
-      ]}
-    >
-      <ChatHead name={chat.name} computer={computer} />
-      <ScrollView ref={list} style={styles.list} contentContainerStyle={styles.lines} onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}>
-        <Pressable onPress={onPress} style={styles.touch}>
-          <Messages lines={writing ? chat.lines.slice(0, -1) : chat.lines} />
-          {writing && <Writing last={chat.lines[chat.lines.length - 1]} />}
-        </Pressable>
-      </ScrollView>
-      {children && <View style={styles.answers}>{children}</View>}
-    </Animated.View>
+    <>
+      {/* On a small screen, whoever is there would only show as a strip on each side. */}
+      {!wide && <Animated.View pointerEvents="none" style={[styles.behind, { opacity: rise }]} />}
+      <Animated.View
+        style={[
+          styles.device,
+          computer ? styles.computer : styles.phone,
+          { top, height: wide ? Math.min(room, computer ? 640 : 720) : room, width: wide ? (computer ? Math.min(860, width * 0.86) : 390) : width - 20 },
+          { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] },
+        ]}
+      >
+        <ChatHead name={chat.name} computer={computer} />
+        <ScrollView ref={list} style={styles.list} contentContainerStyle={styles.lines} onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}>
+          <Pressable onPress={onPress} style={styles.touch}>
+            <Messages lines={writing ? chat.lines.slice(0, -1) : chat.lines} />
+            {writing && <Writing last={chat.lines[chat.lines.length - 1]} />}
+          </Pressable>
+        </ScrollView>
+        {children && <View style={styles.answers}>{children}</View>}
+      </Animated.View>
+    </>
   );
 }
 
@@ -110,6 +114,7 @@ function Writing({ last }: { last: Message | undefined }) {
 }
 
 const styles = StyleSheet.create({
+  behind: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(23, 18, 43, 0.78)", zIndex: 1 },
   device: { position: "absolute", alignSelf: "center", backgroundColor: colors.night, borderColor: "#0c0919", overflow: "hidden", zIndex: 3 },
   phone: { borderRadius: 34, borderWidth: 8 },
   computer: { borderRadius: 14, borderWidth: 3, borderColor: colors.dusk },

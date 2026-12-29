@@ -32,14 +32,24 @@ export function exitsOf(scene: Scene): Exit[] {
   ];
 }
 
+/** An exit as a card shows it: with an arrow, or with the name of where it goes. */
+export type Way = Exit & { arrow: boolean };
+
 export interface Card {
   id: string;
   x: number;
   y: number;
   height: number;
   row: number;
-  /** Its exits in the order they are drawn. A plain one that has an arrow needs no line of its own. */
-  exits: (Exit & { arrow: boolean })[];
+  /** Its exits in the order they are drawn. A plain one that has an arrow takes no room. */
+  exits: (Way & { height: number })[];
+}
+
+/** How tall the parts of a card are. */
+export interface Sizes {
+  /** Everything but its exits. */
+  body: (scene: Scene) => number;
+  exit?: (exit: Way) => number;
 }
 
 export interface Arrow {
@@ -72,11 +82,8 @@ export const CARD = { width: 260, picture: 146, exit: 30, gapX: 84, gapY: 34, ti
 /** Where an arrow comes in, and where one with nothing to say goes out: the middle of the picture. */
 const MIDDLE = CARD.picture / 2;
 
-/**
- * `bodyOf` says how tall a card is without its exits, and `columns` how many fit side by side.
- * A `part` of a story may have scenes that nothing in it leads to.
- */
-export function layFlow(story: Story, bodyOf: (scene: Scene) => number, columns = 6, part = false): Flow {
+/** `columns` is how many cards fit side by side. A `part` of a story may have scenes that nothing in it leads to. */
+export function layFlow(story: Story, { body, exit: exitOf = () => CARD.exit }: Sizes, columns = 6, part = false): Flow {
   const { scenes } = story;
   const ways = new Map(Object.entries(scenes).map(([id, scene]) => [id, exitsOf(scene).filter((exit) => scenes[exit.to])]));
   const flow: Flow = { cards: {}, arrows: [], rows: [], width: 0, height: 0 };
@@ -154,9 +161,11 @@ export function layFlow(story: Story, bodyOf: (scene: Scene) => number, columns 
     for (const { id, track, real } of spots.values()) {
       const scene = scenes[id];
       if (real) {
-        const exits = exitsOf(scene).map((exit) => ({ ...exit, arrow: Boolean(scenes[exit.to]) && ahead(id, exit.to) }));
-        const lines = exits.filter((exit) => exit.text !== undefined || !exit.arrow).length;
-        flow.cards[id] = { id, x: at(id) * (CARD.width + CARD.gapX), y: 0, height: bodyOf(scene) + lines * CARD.exit, row: flow.rows.length, exits };
+        const exits = exitsOf(scene).map((exit) => {
+          const way = { ...exit, arrow: Boolean(scenes[exit.to]) && ahead(id, exit.to) };
+          return { ...way, height: way.text === undefined && way.arrow ? 0 : exitOf(way) };
+        });
+        flow.cards[id] = { id, x: at(id) * (CARD.width + CARD.gapX), y: 0, height: exits.reduce((sum, exit) => sum + exit.height, body(scene)), row: flow.rows.length, exits };
       }
       tall[track] = Math.max(tall[track] ?? 0, real ? flow.cards[id].height : 14);
     }
@@ -188,10 +197,10 @@ export function layFlow(story: Story, bodyOf: (scene: Scene) => number, columns 
 }
 
 /** How far down a card an exit is. */
-export function portOf(card: Card, key: string): number {
-  const lines = card.exits.filter((exit) => exit.text !== undefined || !exit.arrow);
-  const at = lines.findIndex((exit) => exit.key === key);
-  return at < 0 ? MIDDLE : card.height - (lines.length - at - 0.5) * CARD.exit;
+export function portOf({ exits, height }: Card, key: string): number {
+  const at = exits.findIndex((exit) => exit.key === key);
+  const under = exits.slice(at + 1).reduce((sum, exit) => sum + exit.height, 0);
+  return exits[at]?.height ? height - under - exits[at].height / 2 : MIDDLE;
 }
 
 interface Band {

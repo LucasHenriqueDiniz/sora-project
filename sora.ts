@@ -265,15 +265,18 @@ async function show(name: string, html: string, width: number, cuts: number[] = 
     const page = await open(pathToFileURL(file).href, { width, height: 900 } satisfies Size);
     await page.until("[...document.images].every((image) => image.complete)", "The pictures");
     const height = await page.run<number>("document.documentElement.scrollHeight");
-    const ends: number[] = [];
-    for (let from = 0; from < height; from = ends[ends.length - 1]) {
-      const end = cuts.filter((cut) => cut > from + 200 && cut <= from + TALL).pop() ?? from + TALL;
-      ends.push(height - end < 120 ? height : end);
+    const parts: { from: number; to: number }[] = [];
+    for (let from = 0; from < height; ) {
+      const clean = cuts.filter((cut) => cut > from + 200 && cut <= from + TALL).pop();
+      const end = clean ?? from + TALL;
+      const to = height - end < 120 ? height : end;
+      parts.push({ from, to });
+      // What had to be cut in the middle starts the next picture with its last words again.
+      from = clean || to === height ? to : to - 60;
     }
-    for (const [index, end] of ends.entries()) {
-      const from = ends[index - 1] ?? 0;
-      const one = ends.length > 1 ? png.replace(/(\.png)?$/i, `-${index + 1}.png`) : png;
-      writeSafely(one, await page.picture({ x: 0, y: from, width, height: end - from }));
+    for (const [index, { from, to }] of parts.entries()) {
+      const one = parts.length > 1 ? png.replace(/(\.png)?$/i, `-${index + 1}.png`) : png;
+      writeSafely(one, await page.picture({ x: 0, y: from, width, height: to - from }));
       console.log(one);
     }
   });

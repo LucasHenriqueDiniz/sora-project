@@ -42,9 +42,8 @@ Something shines on the ground. It's a ¥1000 bill!
 
 == honest
 @place street at morning
-@show rin proud
 
-rin: You did the right thing.
+rin proud: You did the right thing.
 @set rin_likes +5
 
 -> good_day [if saved_cat and money >= 100]
@@ -83,19 +82,17 @@ Indented under a choice goes what picking it does: `@set`, `@notice`, `@sound` a
 | Written | Means |
 |---|---|
 | `It's a beautiful morning.` | The narrator |
+| `rin happy: Hello.` | Rin, who is happy from here on. If she was not there, she comes in |
 | `rin: Hello.` | Rin, who goes on feeling the same |
-| `rin happy: Hello.` | Rin, who is happy from here on |
 | `You have {money}.` | The value goes in the text, without its unit: write `¥{money}` |
 | `That was *so* close. **Run!**` | Italics and bold |
 | `\rin: is how a line starts.` | `\` keeps a line of the narrator from being read as something else |
 
-One line of the file is one box of text on the screen. Keep it under about 140 letters, so it fits on a phone.
-
-Who talks has to be on stage for their face to show. A voice from outside only needs to be in `people` of `story.json`.
+One line of the file is one box of text on the screen. Keep it under about 140 letters, so it fits on a phone. Everyone who talks is in `people` of `story.json`.
 
 ## What people feel
 
-Write the feeling after the name, and the person shows it: `rin angry: Go away!` or `@show rin angry`.
+Write the feeling after the name, and the person is there and shows it: `rin angry: Go away!`. That is all it takes to bring someone in. `@show rin angry` is for who comes in without a word, or to say where they stand.
 
 `neutral` `happy` `laughing` `excited` `love` `shy` `smug` `sad` `crying` `worried` `scared` `surprised` `angry` `confused` `thinking` `bored` `sleepy` `pain`
 
@@ -112,6 +109,11 @@ How it shows depends on what is in the folder of the person. The script stays th
 | `model.vrm` | A 3D body. It makes every face by itself, talks, blinks and breathes. [VRoid Studio](https://vroid.com/en/studio) makes one for free |
 
 So one picture per person is enough for a whole story. A 3D body moves in the browser. An app for phones uses pictures of it, which `node sora.ts faces rin` takes.
+
+Two kinds of people talk without being in the picture:
+
+- **A voice:** someone who was not there, and whose line names no feeling. They may be in the next room, or already drawn in the picture of the place.
+- **The player**, who has `"you": true` in `story.json`. What they feel goes next to their name, with their face when there is a picture of it. Only `@show` puts them on stage.
 
 ## Where it happens
 
@@ -131,8 +133,8 @@ One picture of a place is enough for any hour and any weather:
 |---|---|
 | `@chapter Chapter 1: Morning` | A card over the screen when the scene opens |
 | `@place street at night` | See above |
-| `@show rin happy at left bounce` | Only the name is needed. Spot: `far-left`, `left`, `center`, `right`, `far-right`. Move: `fade`, `slide`, `bounce`, `jump`, `nod`, `shake`, `tremble`, `sink`. Use it again on someone already there to move them or change what they feel |
-| `@hide rin`, `@hide all` | |
+| `@show rin happy at left bounce` | Only the name is needed. Spot: `far-left`, `left`, `center`, `right`, `far-right`. Move: `slide`, `bounce`, `jump`, `nod`, `shake`, `tremble`, `sink`. With none they fade in, and `cut` shows them at once. Use it again on someone already there to move them or change what they feel |
+| `@hide rin`, `@hide all` | They fade out |
 | `@zoom rin`, `@zoom out` | The camera gets close to someone |
 | `@shake`, `@flash` | The screen |
 | `@music jazzy`, `@music stop` | It plays twice, rests, and comes back when the music changes. Add `loop` for what never rests, such as rain or a crowd |
@@ -187,11 +189,31 @@ rin: are you awake?
 * Beach at 80,62 -> beach [if has_bike]
 ```
 
-To let the player come and go, end the other scenes with `-> town`.
+To let the player come and go, end the other scenes with `-> town`. A computer writes the names on the picture. A phone shows the whole picture with a number on each point, and the names in a list under it.
 
 ## Another time
 
-`@timeline Ten years ago` puts a scene, and the ones after it in the file, in another time. `@timeline end` comes back. The player sees the name over the screen, and the flow draws those scenes in a band of their own. Values are the same in all of them, so what happens in the past can open something in the present.
+`@timeline Ten years ago` puts a scene, and the ones after it in the file, in another time. `@timeline end` comes back.
+
+```
+== old_photo
+@timeline Ten years ago
+@place station at memory
+
+little_rin sad: Mom said she would be back by nine.
+
+-> back_home
+
+== back_home
+@timeline end
+@place kitchen at night
+
+rin: That was the last train.
+```
+
+The player sees the name of the time over the screen, and the flow draws its scenes in a band of their own. Values are the same everywhere, so what happens in the past can open something in the present.
+
+Someone who looks different there is one more person with the same name: `"little_rin": { "name": "Rin" }`.
 
 ## Values and conditions
 
@@ -244,7 +266,7 @@ They are all in the menu of the game. `"always": true` keeps one on the screen t
 - `language` is the one of the buttons of the game: `en`, `pt` or `es`.
 - `cover` is a place and `theme` is a music, both for the title screen. `coverFocus`, from 0 to 1, says which part of the cover a phone keeps in view.
 - `label` is the name of a value for the player. With none, `old_key` reads as "Old key".
-- `you` marks who the player is. Their messages go on the other side of a chat.
+- `you` marks who the player is: their messages go on the other side of a chat, and they [talk without being in the picture](#what-people-feel).
 - `wanted` says what each thing still to make should be. Use the path the file will have, without its ending, or `people/rin` for how she looks in every picture.
 
 ## Files

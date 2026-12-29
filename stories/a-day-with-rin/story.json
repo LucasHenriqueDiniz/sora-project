@@ -6,7 +6,8 @@
   "coverFocus": 0.56,
   "people": {
     "rin": {
-      "name": "Rin"
+      "name": "Rin",
+      "you": true
     },
     "aiko": {
       "name": "Aiko"

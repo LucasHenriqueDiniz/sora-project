@@ -1,6 +1,6 @@
 import { ClipboardCheck, ClipboardCopy, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
-import { addAnswer, readAnswer, writeBrief } from "@core/brief.ts";
+import { addAnswer, DETAILS, readAnswer, writeBrief } from "@core/brief.ts";
 import { check } from "@core/check.ts";
 import format from "../../docs/SCRIPT.md?raw";
 import { useStudio } from "./store";
@@ -14,7 +14,14 @@ export default function WithAI({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const answer = useMemo(() => (text.trim() ? readAnswer(text) : null), [text]);
   const scenes = Object.entries(answer?.scenes ?? {});
-  const names = answer ? [...Object.values(answer.settings.people).map((person) => person.name), ...Object.keys(answer.settings.values), ...Object.keys(answer.settings.wanted)] : [];
+  const names = answer
+    ? [
+        ...DETAILS.flatMap((key) => (answer.settings[key] ? `${key} ${answer.settings[key]}` : [])),
+        ...Object.values(answer.settings.people).map((person) => person.name),
+        ...Object.keys(answer.settings.values),
+        ...Object.keys(answer.settings.wanted),
+      ]
+    : [];
   const broken = answer?.problems.filter((problem) => problem.level === "error") ?? [];
 
   const copy = (what: string, words: string) => void navigator.clipboard.writeText(words).then(() => setCopied(what), fail);

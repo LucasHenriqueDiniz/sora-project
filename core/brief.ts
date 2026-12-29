@@ -1,7 +1,7 @@
 import { listArt } from "./art.ts";
 import { exits } from "./check.ts";
 import { BUILT_IN, outcomes } from "./games.ts";
-import type { Project } from "./project.ts";
+import { isBlank, type Project } from "./project.ts";
 import { everyStep } from "./run.ts";
 import { humanize, parseScript, writeScript } from "./script.ts";
 import type { Play, Problem, Scene, Settings, Story } from "./types.ts";
@@ -30,7 +30,7 @@ export function writeNames(project: Pick<Project, "story" | "library">): string 
     `Places: ${names("places").join(", ") || "none"}`,
     people.length ? `People and their faces:\n${people.join("\n")}` : "People: none",
     `Things the player can carry: ${names("items").join(", ") || "none"}`,
-    `Games: ${[...Object.entries(BUILT_IN).map(([name, { about }]) => `${name} (${about.replace(/\.$/, "")})`), ...names("games")].join("; ")}`,
+    `Games: ${[`${Object.keys(BUILT_IN).join(", ")} (they come with the engine)`, ...names("games")].join(", ")}`,
     ...(["music", "sounds", "voices"] as const).map((folder) => `${folder[0].toUpperCase()}${folder.slice(1)}: ${names(folder).join(", ") || "none"}`),
   ].join("\n");
 }
@@ -75,36 +75,42 @@ const ROOM = 120_000;
 /** `format` is docs/SCRIPT.md. */
 export function writeBrief(project: Project, format: string): string {
   const { scenes, ...settings } = project.story;
+  const blank = isBlank(project.story);
   const scripts = writeScript(scenes);
+  // A game is written in another chat, which gets a text of its own.
+  const guide = format.replace(/\n## Making a game\n[\s\S]*/, "\n").replace(/ see \[Making a game\]\([^)]*\)/, " describe it in `wanted`");
   return `You are helping to write a visual novel for Sora Engine, where a story is plain text. Below are how a story is written, and the story as it is now. Wait for what I ask.
 
 How to answer:
 - Put the scenes you write or change in one code block, whole, in the format below. A scene with a name that is already there takes its place. Leave out the ones that stay the same.
-- New people, values and wanted art go in a second code block, as JSON with only what is new: { "people": {}, "values": {}, "wanted": {} }
-- Use the names of art and sound that are there. When the story needs something else, name it and describe it in "wanted".
+- What changes in story.json goes in a second code block, as JSON with only what is new: { "people": {}, "values": {}, "wanted": {} }. The title, the language, the cover or the first scene, in "start", can go in it too.
+- Use the names of art and sound that are there. When the story needs something else, name it and describe it in "wanted". That goes for a game of its own too: someone makes it later.
 - Write in the language of the story.
 
 # How a story is written
 
-${format.replace(/^# .*\n+/, "").replace(/^(#+) /gm, "#$1 ")}
+${guide.replace(/^# .*\n+/, "").replace(/^(#+) /gm, "#$1 ").trim()}
 
 # The story now
 
 \`\`\`json
-${JSON.stringify(settings, null, 2)}
+${JSON.stringify(blank ? { ...settings, start: undefined } : settings, null, 2)}
 \`\`\`
 
 ${writeNames(project)}
 
-${scripts.length <= ROOM ? `\`\`\`\n${scripts}\`\`\`` : `It is too long to show whole. These are its scenes, and where each one goes:\n${writeMap(project.story)}`}
+${blank ? "No scene is written yet." : scripts.length <= ROOM ? `\`\`\`\n${scripts}\`\`\`` : `It is too long to show whole. These are its scenes, and where each one goes:\n${writeMap(project.story)}`}
 `;
 }
 
 export interface Answer {
   scenes: Record<string, Scene>;
-  settings: Pick<Settings, "people" | "values"> & { wanted: Record<string, string> };
+  settings: Partial<Settings> & Required<Pick<Settings, "people" | "values" | "wanted">>;
   problems: Problem[];
 }
+
+/** What an answer can change in story.json, apart from the people, the values and the art. */
+export const DETAILS = ["title", "author", "language", "start", "cover", "theme"] as const;
 
 /** Finds the scenes and the new names in what an AI answered, with or without code blocks. */
 export function readAnswer(text: string): Answer {
@@ -116,6 +122,7 @@ export function readAnswer(text: string): Answer {
       try {
         const data = JSON.parse(part) as Partial<Settings>;
         for (const key of ["people", "values", "wanted"] as const) Object.assign(answer.settings[key], data[key]);
+        for (const key of DETAILS) if (typeof data[key] === "string") answer.settings[key] = data[key];
       } catch (error) {
         answer.problems.push({ level: "error", file: "story.json", line: 1, message: `This is not valid JSON: ${(error as Error).message}` });
       }
@@ -133,7 +140,10 @@ export function readAnswer(text: string): Answer {
 /** Puts an answer into a story. New scenes go into the script of the scene before them. */
 export function addAnswer(story: Story, { scenes, settings }: Answer) {
   let file = Object.values(story.scenes).at(-1)?.file ?? "01-start";
-  const entries = Object.entries(story.scenes);
+  // What a new story comes with leaves once it really starts.
+  const starts = isBlank(story) && Object.keys(scenes).length > 0;
+  if (starts) story.start = Object.keys(scenes)[0];
+  const entries = starts ? [] : Object.entries(story.scenes);
   let after = entries.length;
   for (const [id, scene] of Object.entries(scenes)) {
     const at = entries.findIndex(([one]) => one === id);
@@ -143,8 +153,9 @@ export function addAnswer(story: Story, { scenes, settings }: Answer) {
       after = at + 1;
     } else entries.splice(after++, 0, [id, { ...scene, file }]);
   }
-  story.scenes = Object.fromEntries(entries);
-  Object.assign(story.people, settings.people);
-  Object.assign(story.values, settings.values);
-  if (Object.keys(settings.wanted).length) story.wanted = { ...story.wanted, ...settings.wanted };
+  const { people, values, wanted, ...details } = settings;
+  Object.assign(story, details, { scenes: Object.fromEntries(entries) });
+  Object.assign(story.people, people);
+  Object.assign(story.values, values);
+  if (Object.keys(wanted).length) story.wanted = { ...story.wanted, ...wanted };
 }

@@ -33,13 +33,23 @@ export interface Size {
 }
 
 const PROFILE = "sora-browser-";
+const FLAGS = [
+  "--headless=new",
+  "--hide-scrollbars",
+  "--mute-audio",
+  "--no-first-run",
+  "--allow-file-access-from-files",
+  "--remote-debugging-pipe",
+  // A game lives in a frame of its own, and in a process of its own it would not know the size of the phone.
+  "--disable-features=IsolateSandboxedIframes",
+];
 
 export async function withBrowser(use: (open: (address: string, size: Size) => Promise<Page>) => Promise<void>): Promise<void> {
   const browser = findBrowser();
   sweep();
   const profile = path.join(os.tmpdir(), `${PROFILE}${process.pid}`);
   // It listens on a pipe instead of a port, so nothing else on the computer can reach it.
-  const child = spawn(browser, ["--headless=new", "--hide-scrollbars", "--mute-audio", "--no-first-run", "--allow-file-access-from-files", "--remote-debugging-pipe", `--user-data-dir=${profile}`], {
+  const child = spawn(browser, [...FLAGS, `--user-data-dir=${profile}`], {
     stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
   });
   const gone = new Promise<void>((resolve) => child.once("close", () => resolve()));

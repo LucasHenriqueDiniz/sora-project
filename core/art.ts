@@ -1,6 +1,7 @@
 import { BUILT_IN } from "./games.ts";
 import { findFace, moodOf } from "./moods.ts";
 import { defaultFace, type Project } from "./project.ts";
+import { everyStep } from "./run.ts";
 import { PLAIN } from "./standin.ts";
 import type { Library } from "./types.ts";
 
@@ -32,16 +33,18 @@ export function listArt({ story, library }: Pick<Project, "story" | "library">):
     if (who) face(who);
     if (show === "item") use(`items/${name}`);
   }
-  for (const scene of Object.values(story.scenes)) {
-    for (const step of [...scene.steps, ...(scene.choices ?? []).flatMap((choice) => choice.steps)]) {
-      if (step.do === "place") use(`places/${step.place}`);
-      if (step.do === "music" && step.name) use(`music/${step.name}`);
-      if (step.do === "sound") use(`sounds/${step.name}`);
-      if (step.do === "play") use(`games/${step.game}`);
-      if (step.do === "show") face(step.who, step.face);
-      if (step.do === "say" && step.who && step.face) face(step.who, step.face);
-      if (step.do === "say" && step.voice) use(`voices/${step.voice}`);
-    }
+  const steps = everyStep(story);
+  const shown = new Set(steps.flatMap((step) => (step.do === "show" ? step.who : [])));
+  // The player can go through a whole story without being seen, and then nobody misses their picture.
+  const unseen = (who: string) => story.people[who]?.you && !library.people[who] && !shown.has(who);
+  for (const step of steps) {
+    if (step.do === "place") use(`places/${step.place}`);
+    if (step.do === "music" && step.name) use(`music/${step.name}`);
+    if (step.do === "sound") use(`sounds/${step.name}`);
+    if (step.do === "play") use(`games/${step.game}`);
+    if (step.do === "show") face(step.who, step.face);
+    if (step.do === "say" && step.who && step.face && !unseen(step.who)) face(step.who, step.face);
+    if (step.do === "say" && step.voice) use(`voices/${step.voice}`);
   }
 
   const files = new Map<string, string>();

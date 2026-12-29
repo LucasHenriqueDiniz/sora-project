@@ -17,9 +17,11 @@ export function wayTo(scene: Scene, at: number): number {
   return from;
 }
 
-const stageUntil = (scene: Scene, end: number): Stage => scene.steps.slice(0, end).reduce(pose, { place: null, people: [] } as Stage);
+type People = Record<string, Person>;
+const stageUntil = (scene: Scene, end: number, people: People = {}): Stage => scene.steps.slice(0, end).reduce((stage, step) => pose(stage, step, people), { place: null, people: [] } as Stage);
 /** What is on stage at a moment. */
-export const stageAt = (scene: Scene, at: number): Stage => stageUntil(scene, at + 1);
+export const stageAt = (scene: Scene, at: number, people: People): Stage => stageUntil(scene, at + 1, people);
+const isOn = (stage: Stage, who: string | undefined) => stage.people.some((actor) => actor.who === who);
 
 /** The last step on the way that does something without conditions, and where it is. */
 function onTheWay<Kind extends Step["do"]>(scene: Scene, at: number, kind: Kind, fits: (step: Extract<Step, { do: Kind }>) => boolean = () => true) {
@@ -79,22 +81,24 @@ export function setFeeling(scene: Scene, at: number, who: string, face: string):
 }
 
 /** Brings someone in, or moves whoever is already there. */
-export function bringIn(scene: Scene, at: number, who: string, spot?: Spot): number {
+export function bringIn(scene: Scene, at: number, who: string, people: People, spot?: Spot): number {
   const there = onTheWay(scene, at, "show", (step) => step.who === who);
   if (there) {
     scene.steps[there.index] = clean({ ...there.step, at: spot });
     return at;
   }
   const gone = onTheWay(scene, at, "hide", (step) => step.who === who);
-  if (gone) return bringIn(scene, drop(scene, gone.index, at), who, spot);
-  const already = stageAt(scene, at).people.find((actor) => actor.who === who);
-  if (already) return already.at === spot ? at : put(scene, at, { do: "show", who, at: spot }, at);
-  return put(scene, at, { do: "show", who, at: spot, move: "fade" }, at);
+  if (gone) return bringIn(scene, drop(scene, gone.index, at), who, people, spot);
+  const already = stageAt(scene, at, people).people.find((actor) => actor.who === who);
+  return already && already.at === spot ? at : put(scene, at, { do: "show", who, at: spot }, at);
 }
 
 /** Takes someone off the stage. If they came in for this very moment, they never came. */
-export function sendAway(scene: Scene, at: number, who: string): number {
-  const wasThere = stageUntil(scene, wayTo(scene, at)).people.some((actor) => actor.who === who);
+export function sendAway(scene: Scene, at: number, who: string, people: People): number {
+  const moment = scene.steps[at] as Step | undefined;
+  // Their words stay, as a voice from somewhere else. What they feel would bring them back.
+  if (moment?.do === "say" && moment.who === who) scene.steps[at] = clean({ ...moment, face: undefined });
+  const wasThere = isOn(stageUntil(scene, wayTo(scene, at), people), who);
   const there = onTheWay(scene, at, "show", (step) => step.who === who);
   const now = there ? drop(scene, there.index, at) : at;
   return wasThere ? put(scene, now, { do: "hide", who }, now) : now;
@@ -161,7 +165,7 @@ export function addMoment(scene: Scene, at: number, step: Step): number {
 }
 
 /** Someone else says the line. */
-export function setSpeaker(scene: Scene, at: number, who: string | undefined, people: Record<string, Person>): number {
+export function setSpeaker(scene: Scene, at: number, who: string | undefined, people: People): number {
   const line = scene.steps[at] as Step | undefined;
   if (line?.do !== "say") return at;
   scene.steps[at] = clean({ ...line, who, face: undefined });
@@ -169,7 +173,7 @@ export function setSpeaker(scene: Scene, at: number, who: string | undefined, pe
 }
 
 /** Puts lines after a moment, or in the place of one still to be written. Gives back where the last one is. */
-export function addLines(scene: Scene, at: number, lines: Say[], people: Record<string, Person>): number {
+export function addLines(scene: Scene, at: number, lines: Say[], people: People): number {
   const here = scene.steps[at] as Step | undefined;
   let last = here?.do === "say" && !here.text ? drop(scene, at, at) : at;
   for (const line of lines) last = meet(scene, addMoment(scene, last, line), people);
@@ -177,17 +181,17 @@ export function addLines(scene: Scene, at: number, lines: Say[], people: Record<
 }
 
 /** Whoever talks for the first time comes in. Not the player, nor someone at the other end of a phone. */
-function meet(scene: Scene, at: number, people: Record<string, Person>): number {
+function meet(scene: Scene, at: number, people: People): number {
   const { who } = scene.steps[at] as Say;
   const known = scene.steps.slice(0, at).some((step) => (step.do === "show" || step.do === "hide") && step.who === who);
-  return !who || known || people[who]?.you || stageAt(scene, at).chat ? at : bringIn(scene, at, who);
+  return !who || known || people[who]?.you || stageAt(scene, at, people).chat ? at : bringIn(scene, at, who, people);
 }
 
 /**
  * Lines written somewhere else, one in each row: `Rin: Hi!`, `Rin (happy): Hi!`, `rin happy: Hi!`.
  * What nobody in the story says is told by the narrator.
  */
-export function readLines(text: string, people: Record<string, Person>): Say[] {
+export function readLines(text: string, people: People): Say[] {
   const known = new Map(Object.entries(people).flatMap(([id, { name }]) => [id, name].map((word) => [slug(word), id])));
   return text
     .split(/\r?\n/)
@@ -205,11 +209,11 @@ export function readLines(text: string, people: Record<string, Person>): Say[] {
 }
 
 /** The next to talk is whoever was talking with this one. Alone, they go on, and so does the narrator. */
-export function nextSpeaker(scene: Scene, at: number): string | undefined {
-  const [now, before, ...rest] = scene.steps.slice(0, at + 1).filter((step) => step.do === "say").reverse();
+export function nextSpeaker(scene: Scene, at: number, people: People): string | undefined {
+  const until = scene.steps.slice(0, at + 1);
+  const [now, before, ...rest] = until.filter((step) => step.do === "say").reverse();
   if (!now?.who) return before?.who;
   const other = [before, ...rest].find((line) => line?.who)?.who;
-  const known = scene.steps.slice(0, at + 1).some((step) => step.do === "show" && step.who === other);
-  const left = known && !stageAt(scene, at).people.some((actor) => actor.who === other);
+  const left = until.some((_, index) => isOn(stageUntil(scene, index, people), other)) && !isOn(stageAt(scene, at, people), other);
   return left ? now.who : other ?? now.who;
 }

@@ -244,3 +244,9 @@ export const blankStory = (title: string, author = ""): Story => ({
     first_scene: { name: "First scene", file: "01-start", steps: [{ do: "place", place: "somewhere" }, { do: "say", text: FIRST_LINE }], ending: { title: "The End" } },
   },
 });
+
+/** Nobody has written anything in it yet. */
+export function isBlank({ scenes }: Story): boolean {
+  const [first, ...others] = Object.values(scenes);
+  return !others.length && (!first || first.steps.some((step) => step.do === "say" && step.text === FIRST_LINE));
+}
