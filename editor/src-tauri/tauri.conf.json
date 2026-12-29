@@ -18,7 +18,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../../stories/a-day-with-rin/": "sample/"
+      "../../stories/a-day-with-rin/": "samples/a-day-with-rin/",
+      "../../stories/tour/": "samples/tour/"
     }
   },
   "app": {

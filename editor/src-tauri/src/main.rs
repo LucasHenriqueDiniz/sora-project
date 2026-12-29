@@ -11,7 +11,9 @@ use std::time::UNIX_EPOCH;
 use tauri::Manager;
 
 const STORY_FILE: &str = "story.json";
-const ART_FOLDERS: [&str; 5] = ["places", "people", "music", "sounds", "voices"];
+const ART_FOLDERS: [&str; 7] = ["places", "people", "items", "games", "music", "sounds", "voices"];
+/// The stories that come with the editor, in the folder `samples` next to it.
+const SAMPLES: [&str; 2] = ["a-day-with-rin", "tour"];
 
 type Files = BTreeMap<String, u64>;
 
@@ -81,11 +83,14 @@ async fn create_story(folder: String, name: String, texts: BTreeMap<String, Stri
     Ok(story.to_string_lossy().into_owned())
 }
 
-/// Puts a copy of the sample where it can be changed, or gives back the copy made before.
+/// Puts a copy of a sample where it can be changed, or gives back the copy made before.
 #[tauri::command]
-async fn copy_sample(app: tauri::AppHandle, folder: String) -> Result<String, String> {
-    let sample = app.path().resource_dir().map_err(|e| e.to_string())?.join("sample");
-    let copy = Path::new(&folder).join("a-day-with-rin");
+async fn copy_sample(app: tauri::AppHandle, folder: String, name: String) -> Result<String, String> {
+    if !SAMPLES.contains(&name.as_str()) {
+        return Err(format!("There is no sample called {}.", name));
+    }
+    let sample = app.path().resource_dir().map_err(|e| e.to_string())?.join("samples").join(&name);
+    let copy = Path::new(&folder).join(&name);
     if !copy.join(STORY_FILE).exists() {
         if !is_empty(&copy) {
             return Err(format!("{} already exists and is not empty.", copy.display()));

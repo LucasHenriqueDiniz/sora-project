@@ -16,9 +16,11 @@ if (!existsSync(path.join(engine, "node_modules"))) {
 
 // With no story inside: the editor plays the open one, and puts it in the games it exports.
 pack(null, path.join(engine, "story"));
-execSync(`npx expo export --platform web --output-dir "${output}"`, {
+execSync("node scripts/build-body.mjs", { cwd: engine, stdio: "inherit" });
+execSync(`npx expo export --platform web --max-workers 4 --output-dir "${output}"`, {
   cwd: engine,
   stdio: "inherit",
-  env: { ...process.env, SORA_BASE_URL: "/player" },
+  // Everything it needs is here. Asking the network about versions can hang it.
+  env: { ...process.env, SORA_BASE_URL: "/player", EXPO_OFFLINE: "1", EXPO_NO_TELEMETRY: "1" },
 });
 writeFileSync(path.join(output, "player.json"), JSON.stringify({ builtAt: new Date().toISOString() }));

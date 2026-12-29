@@ -7,10 +7,13 @@ import { tags } from "@lezer/highlight";
 import CodeMirror, { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { FileText, Plus, Settings2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { COMMANDS } from "@core/script.ts";
-import { MOVES, SPOTS, TRANSITIONS } from "@core/types.ts";
+import { BUILT_IN } from "@core/games.ts";
+import { MOODS } from "@core/moods.ts";
+import { COMMANDS, slug } from "@core/script.ts";
+import { LIGHTS, MOVES, SPOTS, TRANSITIONS, WEATHERS } from "@core/types.ts";
+import { placesNow } from "./art";
 import { Preview } from "./Inspector";
-import { freeName, slug, useStudio } from "./store";
+import { freeName, useStudio } from "./store";
 import { Dialog, Field } from "./ui";
 
 const language = StreamLanguage.define<{ start: boolean }>({
@@ -56,30 +59,41 @@ function complete(context: CompletionContext) {
   const line = context.state.doc.lineAt(context.pos);
   const before = line.text.slice(0, context.pos - line.from);
   const word = /[\w-]*$/.exec(before)![0];
-  const names = (list: readonly string[]) => (list.length ? { from: context.pos - word.length, options: list.map((label) => ({ label })) } : null);
+  const names = (list: readonly string[]) => (list.length ? { from: context.pos - word.length, options: [...new Set(list)].map((label) => ({ label })) } : null);
+  const people = Object.keys(story.people);
+  const faces = (who: string) => [...Object.keys(library.people[who] ?? {}), ...Object.keys(MOODS)];
 
   if (/^\s*@\w*$/.test(before)) return { from: context.pos - word.length, options: Object.entries(COMMANDS).map(([label, detail]) => ({ label, detail })) };
-  if (/->\s*[\w-]*$/.test(before) || /@later\s+\d+\s+[\w-]*$/.test(before)) return names(Object.keys(story.scenes));
+  if (/->\s*[\w-]*$/.test(before) || /@later\s+(\d+|stop)\s+[\w-]*$/.test(before)) return names(Object.keys(story.scenes));
   if (/\[if (.* and )?(not )?\w*$/.test(before) || /@set\s+\w*$/.test(before) || /\{\w*$/.test(before)) return names(Object.keys(story.values));
   const command = /^\s*@(\w+)\s+(.*)$/.exec(before);
   if (command) {
     const [, name, rest] = command;
     const at = rest.split(/\s+/).length;
-    if (name === "place") return names(at === 1 ? Object.keys(library.places) : TRANSITIONS);
-    if (name === "hide") return names(["all", ...Object.keys(story.people)]);
-    if (name === "show") {
-      if (at === 1) return names(Object.keys(story.people));
-      if (/\bat [\w-]*$/.test(rest)) return names(SPOTS);
-      return names([...Object.keys(library.people[rest.split(/\s+/)[0]] ?? {}), "at", ...MOVES]);
+    if (name === "place") {
+      if (at === 1) return names(placesNow().map((place) => place.id));
+      if (/\bat [\w-]*$/.test(rest)) return names(LIGHTS);
+      if (/\bwith [\w-]*$/.test(rest)) return names(WEATHERS);
+      return names(["at", "with", ...TRANSITIONS]);
     }
-    if (name === "music") return names(["stop", ...Object.keys(library.music)]);
+    if (name === "hide") return names(["all", ...people]);
+    if (name === "zoom") return names(["out", ...people]);
+    if (name === "chat") return names(at === 1 ? ["end", ...people] : ["on computer"]);
+    if (name === "play") return names(at === 1 ? [...Object.keys(library.games), ...Object.keys(BUILT_IN)] : Object.keys(story.values));
+    if (name === "ask") return at === 1 ? names(Object.keys(story.values).filter((value) => typeof story.values[value].start === "string")) : null;
+    if (name === "show") {
+      if (at === 1) return names(people);
+      if (/\bat [\w-]*$/.test(rest)) return names(SPOTS);
+      return names([...faces(rest.split(/\s+/)[0]), "at", ...MOVES]);
+    }
+    if (name === "music") return names(at === 1 ? ["stop", ...Object.keys(library.music)] : ["loop"]);
     if (name === "sound") return names(Object.keys(library.sounds));
     if (name === "voice") return names(Object.keys(library.voices));
     return null;
   }
   const speaker = /^([a-z][\w-]*) [\w-]*$/.exec(before);
-  if (speaker && library.people[speaker[1]]) return names(Object.keys(library.people[speaker[1]]).map((face) => `${face}:`));
-  if (/^[a-z][\w-]*$/.test(before)) return names(Object.keys(story.people).flatMap((id) => [`${id}:`, id]));
+  if (speaker && story.people[speaker[1]]) return names(faces(speaker[1]).map((face) => `${face}:`));
+  if (/^[a-z][\w-]*$/.test(before)) return names(people.flatMap((id) => [`${id}:`, id]));
   return null;
 }
 
@@ -156,8 +170,8 @@ export default function ScriptView() {
         <div className="inspector-body cheats">
           <h3>How to write it</h3>
           <pre>{`== morning_walk "Morning walk"
-@place street
-@show rin happy at left fade
+@place street at sunset with rain
+@show rin happy
 
 The narrator says this.
 rin sad: Rin says this, and looks sad.
@@ -165,8 +179,11 @@ rin: Only if. [if money >= 10]
 
 * A choice -> another_scene
     @set money +10
--> another_scene [if met_cat]
-@ending "Good company" Last words.`}</pre>
+* Another -> a_third_scene`}</pre>
+          <p>
+            Instead of choices, a scene can go on with <code>{"-> another_scene"}</code>, or end the story with <code>@ending "Good company" Last words.</code>
+          </p>
+          <h3>Commands</h3>
           <dl>
             {Object.entries(COMMANDS).map(([name, example]) => (
               <div key={name}>
@@ -195,7 +212,7 @@ function NewScript({ onClose }: { onClose: () => void }) {
           if (!file) return;
           const path = `scenes/${file}.vn`;
           const id = freeName(slug(name), Object.keys(project.story.scenes));
-          const place = Object.keys(project.library.places)[0];
+          const place = placesNow()[0]?.id;
           type(path, `== ${id}\n${place ? `@place ${place}\n` : ""}\n...\n\n@ending "The End"\n`);
           useStudio.setState({ file: path, jump: { line: 4 } });
           onClose();

@@ -5,21 +5,10 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import type { Connect, Plugin } from "vite";
 import { isText, listFiles, readTexts, writeBeside, writeSafely } from "../core/disk.ts";
-import { gameName } from "../core/export.ts";
+import { gameName, TYPES } from "../core/export.ts";
 import { FILE_ID, FOLDERS } from "../core/project.ts";
 
 /** Lets the editor in the browser read and write the stories in stories/. Only runs with `npm run dev`. */
-
-const TYPES: Record<string, string> = {
-  webp: "image/webp",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  mp3: "audio/mpeg",
-  ogg: "audio/ogg",
-  wav: "audio/wav",
-  m4a: "audio/mp4",
-};
 
 class Refusal extends Error {}
 
@@ -86,9 +75,10 @@ export function stories(root: string): Plugin {
       return json({});
     }
     if (!file) return json(url.searchParams.has("stamps") ? stamps(folder) : { texts: readTexts(folder), files: stamps(folder) });
-    const kind = TYPES[file.split(".").pop() ?? ""];
-    if (!kind || !listFiles(folder).includes(file)) throw new Refusal("There is no such file.");
-    send(kind, fs.readFileSync(path.join(folder, file)));
+    const kind = file.split(".").pop() ?? "";
+    if (!TYPES[kind] || !listFiles(folder).includes(file)) throw new Refusal("There is no such file.");
+    // A game of a story only runs in its own room. As a page of this address, it could change every story.
+    send(kind === "html" ? "text/plain; charset=utf-8" : TYPES[kind], fs.readFileSync(path.join(folder, file)));
   }
 
   const handle: Connect.NextHandleFunction = (request, response) => {

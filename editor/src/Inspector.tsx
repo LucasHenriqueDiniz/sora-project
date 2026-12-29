@@ -4,13 +4,17 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
+  Clapperboard,
   Clock,
-  Code2,
   DoorOpen,
   Flag,
+  Gamepad2,
   GitBranch,
   ImageIcon,
+  MapPin,
+  MessageCircle,
   Music,
+  PencilLine,
   Play,
   Plus,
   SlidersHorizontal,
@@ -22,19 +26,22 @@ import {
   Volume2,
   X,
   Zap,
+  ZoomIn,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MOVES, SPOTS, TRANSITIONS, type Condition, type Go, type Move, type Scene, type Spot, type Step, type Transition } from "@core/types.ts";
-import { humanize } from "@core/script.ts";
-import { nameOf, peopleOptions } from "./art";
-import { frameAt, Picture } from "./Picture";
-import { freeName, slug, useStudio } from "./store";
-import { ConditionFields, FacePick, Field, NumberInput, Pick, PlacePick, sceneOptions, SoundPick, TextArea, TextInput, ValueInput, ValuePick } from "./ui";
+import { nextSpeaker } from "@core/direct.ts";
+import { BUILT_IN } from "@core/games.ts";
+import { humanize, parseScript, slug, writeStep } from "@core/script.ts";
+import { LIGHTS, MOVES, SPOTS, TRANSITIONS, WEATHERS, type Condition, type Go, type Light, type Move, type Play as PlayStep, type Scene, type Spot, type Step, type Transition, type Weather } from "@core/types.ts";
+import { library, nameOf, peopleOptions, placesNow } from "./art";
+import { Moment, momentAt } from "./Moment";
+import { freeName, useStudio } from "./store";
+import { ConditionFields, FacePick, Field, GamePick, NumberInput, PersonPick, Pick, PlacePick, sceneOptions, SoundPick, TextArea, TextInput, ValueInput, ValuePick } from "./ui";
 
 type Change = (apply: (scene: Scene) => void, key?: string) => void;
 
-/** The panel on the right: the picture on top, and everything about the scene under it. */
-export default function Inspector() {
+/** The panel on the right: everything about the scene, with the picture on top when nothing else shows it. */
+export default function Inspector({ picture }: { picture?: boolean }) {
   const { project, scene: id, edit } = useStudio();
   const scene = project.story.scenes[id];
   if (!scene) {
@@ -48,7 +55,7 @@ export default function Inspector() {
   const change: Change = (apply, key) => edit((draft) => apply(draft.scenes[id]), key && `${id}:${key}`);
   return (
     <aside className="inspector">
-      <Preview />
+      {picture && <Preview />}
       <div className="inspector-body" key={id}>
         <Head id={id} scene={scene} change={change} />
         <Steps id={id} scene={scene} change={change} />
@@ -59,28 +66,38 @@ export default function Inspector() {
 }
 
 export function Preview() {
-  const { project, scene: id, step, select, play, setView, view } = useStudio();
+  const { project, scene: id, step, select, play, setView } = useStudio();
   const scene = project.story.scenes[id];
   if (!scene) return null;
-  const { all, index, frame } = frameAt(scene, step);
+  const { all, index, frame, at, stage } = momentAt(scene, step);
+  const line = frame?.on.do === "say" ? frame.on : undefined;
   return (
     <div className="preview">
-      <Picture frame={frame} choices={index === all.length - 1 ? scene.choices : undefined} />
+      <Moment stage={stage} on={frame?.on} choices={frame ? undefined : scene.choices} />
+      {line && !stage.chat && (
+        <div className="picture-line">
+          {line.who && <b style={{ background: project.story.people[line.who]?.color }}>{nameOf(line.who)}</b>}
+          <p>{line.text}</p>
+        </div>
+      )}
+      {!frame && scene.choices && (
+        <div className="picture-choices">
+          {scene.choices.map((choice, one) => !choice.spot && <span key={one}>{choice.text || "Empty choice"}</span>)}
+        </div>
+      )}
       <div className="preview-bar">
-        <button className="icon-button" aria-label="Line before" disabled={index <= 0} onClick={() => select(id, all[index - 1].step)}>
+        <button className="icon-button" aria-label="Moment before" disabled={index <= 0} onClick={() => select(id, all[index - 1].step)}>
           <ChevronLeft size={16} />
         </button>
-        <span>{all.length ? `Line ${index + 1} of ${all.length}` : "Only decides where to go"}</span>
-        <button className="icon-button" aria-label="Line after" disabled={index >= all.length - 1} onClick={() => select(id, all[index + 1].step)}>
+        <span>{frame ? `${index + 1} of ${all.length}` : "The end of the scene"}</span>
+        <button className="icon-button" aria-label="Moment after" disabled={!frame} onClick={() => select(id, all[index + 1]?.step ?? scene.steps.length)}>
           <ChevronRight size={16} />
         </button>
         <div className="spacer" />
-        {view !== "script" && (
-          <button className="link quiet" onClick={() => setView("script")}>
-            <Code2 size={14} /> Script
-          </button>
-        )}
-        <button className="link" onClick={() => play({ scene: id, step: frame?.step ?? 0 })}>
+        <button className="link quiet" onClick={() => setView("stage")}>
+          <Clapperboard size={14} /> Direct
+        </button>
+        <button className="link" onClick={() => play({ scene: id, step: at })}>
           <Play size={13} fill="currentColor" /> Play from here
         </button>
       </div>
@@ -122,30 +139,43 @@ function Head({ id, scene, change }: SectionProps) {
       <p className="hint">
         <code>{id}</code> in {scene.file}.vn
       </p>
-      <Field label="Opens a chapter">
-        <TextInput
-          value={scene.chapter ?? ""}
-          placeholder="Chapter 1: Morning"
-          onChange={(event) =>
-            change((draft) => {
-              if (event.target.value.trim()) draft.chapter = event.target.value;
-              else delete draft.chapter;
-            }, "chapter")
-          }
-        />
-      </Field>
+      <div className="row pair">
+        {(
+          [
+            ["chapter", "Opens a chapter", "Chapter 1: Morning"],
+            ["timeline", "In another time", "Ten years ago"],
+          ] as const
+        ).map(([key, label, example]) => (
+          <Field key={key} label={label}>
+            <TextInput
+              value={scene[key] ?? ""}
+              placeholder={example}
+              onChange={(event) =>
+                change((draft) => {
+                  if (event.target.value.trim()) draft[key] = event.target.value;
+                  else delete draft[key];
+                }, key)
+              }
+            />
+          </Field>
+        ))}
+      </div>
     </>
   );
 }
 
 /** The steps someone can add, in the order they tend to be needed. */
-const KINDS: Record<Step["do"], { label: string; icon: ReactNode; make: () => Step }> = {
+export const KINDS: Record<Step["do"], { label: string; icon: ReactNode; make: () => Step }> = {
   say: { label: "A line", icon: null, make: () => ({ do: "say", text: "" }) },
-  place: { label: "Change the place", icon: <ImageIcon size={15} />, make: () => ({ do: "place", place: Object.keys(useStudio.getState().project.library.places)[0] ?? "somewhere" }) },
+  place: { label: "Another place, light or weather", icon: <ImageIcon size={15} />, make: () => ({ do: "place", place: placesNow()[0]?.id ?? "somewhere" }) },
   show: { label: "Someone comes in", icon: <UserPlus size={15} />, make: () => ({ do: "show", who: peopleOptions()[0]?.[0] ?? "someone", move: "fade" }) },
   hide: { label: "Someone leaves", icon: <UserMinus size={15} />, make: () => ({ do: "hide", who: "all" }) },
-  music: { label: "Music", icon: <Music size={15} />, make: () => ({ do: "music", name: Object.keys(useStudio.getState().project.library.music)[0] ?? "" }) },
-  sound: { label: "Sound", icon: <Volume2 size={15} />, make: () => ({ do: "sound", name: Object.keys(useStudio.getState().project.library.sounds)[0] ?? "sound" }) },
+  zoom: { label: "Get close to someone", icon: <ZoomIn size={15} />, make: () => ({ do: "zoom", who: peopleOptions()[0]?.[0] ?? "" }) },
+  play: { label: "A game", icon: <Gamepad2 size={15} />, make: () => ({ do: "play", game: "timing" }) },
+  chat: { label: "Messages on the phone", icon: <MessageCircle size={15} />, make: () => ({ do: "chat", name: peopleOptions()[0]?.[0] ?? "" }) },
+  ask: { label: "Something for the player to write", icon: <PencilLine size={15} />, make: () => ({ do: "ask", name: Object.entries(useStudio.getState().project.story.values).find(([, info]) => typeof info.start === "string")?.[0] ?? "player_name", text: "What is your name?" }) },
+  music: { label: "Music", icon: <Music size={15} />, make: () => ({ do: "music", name: Object.keys(library().music)[0] ?? "" }) },
+  sound: { label: "Sound", icon: <Volume2 size={15} />, make: () => ({ do: "sound", name: Object.keys(library().sounds)[0] ?? "sound" }) },
   set: { label: "Change a value", icon: <SlidersHorizontal size={15} />, make: newSet },
   notice: { label: "Notice on screen", icon: <Bell size={15} />, make: () => ({ do: "notice", text: "Something changed" }) },
   shake: { label: "Shake the screen", icon: <Vibrate size={15} />, make: () => ({ do: "shake" }) },
@@ -159,10 +189,10 @@ function newSet(): Step {
   return typeof info.start === "number" ? { do: "set", name, how: "+", value: 1 } : { do: "set", name, how: "=", value: typeof info.start === "boolean" ? true : "" };
 }
 
-function AddStep({ kinds, onAdd }: { kinds: Step["do"][]; onAdd: (step: Step) => void }) {
+export function AddStep({ kinds, onAdd, label = "Something else" }: { kinds: Step["do"][]; onAdd: (step: Step) => void; label?: string }) {
   return (
-    <select className="add-step" aria-label="Add something else" value="" onChange={(event) => onAdd(KINDS[event.target.value as Step["do"]].make())}>
-      <option value="">+ Something else</option>
+    <select className="add-step" aria-label={`Add: ${label}`} value="" onChange={(event) => onAdd(KINDS[event.target.value as Step["do"]].make())}>
+      <option value="">+ {label}</option>
       {kinds.map((kind) => (
         <option key={kind} value={kind}>
           {KINDS[kind].label}
@@ -182,9 +212,7 @@ function Steps({ id, scene, change }: SectionProps) {
     setFocus(step.do === "say" ? at : null);
   };
   const addLine = (at: number) => {
-    // A conversation usually goes back and forth, so the new line takes the voice of the one before last.
-    const said = scene.steps.slice(0, at).filter((step) => step.do === "say");
-    const who = (said.at(-2) ?? said.at(-1))?.who;
+    const who = nextSpeaker(scene, at - 1);
     add(at, { do: "say", ...(who && { who }), text: "" });
   };
   const next = scene.steps.length ? Math.min(current, scene.steps.length - 1) + 1 : 0;
@@ -247,9 +275,13 @@ const clean = <T extends object>(step: T): T => Object.fromEntries(Object.entrie
 function StepRow({ step, current, focus, first, last, onFocus, onChange, onMove, onRemove, onEnter }: StepRowProps) {
   const text = useRef<HTMLTextAreaElement>(null);
   const [more, setMore] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (focus) text.current?.focus();
   }, [focus]);
+  useEffect(() => {
+    if (current) row.current?.scrollIntoView({ block: "nearest" });
+  }, [current]);
 
   const set = (part: Partial<Step>, key?: string) => onChange(clean({ ...step, ...part }) as Step, key);
   const tools = (
@@ -289,9 +321,9 @@ function StepRow({ step, current, focus, first, last, onFocus, onChange, onMove,
 
   if (step.do === "say") {
     return (
-      <li className={current ? "step line current" : "step line"} onFocusCapture={onFocus}>
+      <li ref={row} className={current ? "step line current" : "step line"} onFocusCapture={onFocus}>
         <div className="row">
-          <Pick label="Who talks" value={step.who} none="Narrator" options={peopleOptions()} onChange={(who) => set({ who, face: undefined })} />
+          <PersonPick label="Who talks" value={step.who} none="Narrator" onChange={(who) => set({ who, face: undefined })} />
           {step.who && <FacePick who={step.who} value={step.face} none="Same face" onChange={(face) => set({ face })} />}
           <div className="spacer" />
           {tools}
@@ -316,7 +348,7 @@ function StepRow({ step, current, focus, first, last, onFocus, onChange, onMove,
     );
   }
   return (
-    <li className={current ? "step current" : "step"} onFocusCapture={onFocus} onClick={onFocus}>
+    <li ref={row} className={current ? "step current" : "step"} onFocusCapture={onFocus} onClick={onFocus}>
       <div className="row">
         <span className="step-icon" title={KINDS[step.do].label}>
           {KINDS[step.do].icon}
@@ -330,21 +362,27 @@ function StepRow({ step, current, focus, first, last, onFocus, onChange, onMove,
   );
 }
 
-const named = (list: readonly string[]) => list.map((id): [string, string] => [id, humanize(id)]);
+export const named = (list: readonly string[]) => list.map((id): [string, string] => [id, humanize(id)]);
 
-function StepFields({ step, set }: { step: Step; set: (part: Partial<Step>, key?: string) => void }) {
+/** What follows the name of a game in the script: `level=2 hint="two words"`. */
+const optionsOf = (step: PlayStep) => writeStep({ ...step, value: undefined, if: undefined }).slice(`@play ${step.game}`.length).trim();
+const readOptions = (text: string) => (parseScript(`== a\n@play game ${text}`, "").scenes.a?.steps[0] as PlayStep | undefined)?.options;
+
+export function StepFields({ step, set }: { step: Step; set: (part: Partial<Step>, key?: string) => void }) {
   switch (step.do) {
     case "place":
       return (
         <>
           <PlacePick value={step.place} onChange={(place) => set({ place })} />
-          <Pick label="How it changes" value={step.with ?? "fade"} options={named(TRANSITIONS)} onChange={(how) => set({ with: how === "fade" ? undefined : (how as Transition) })} />
+          <Pick label="Light" value={step.light} none="Day" options={named(LIGHTS)} onChange={(light) => set({ light: light as Light | undefined })} />
+          <Pick label="Weather" value={step.weather} none="Clear" options={named(WEATHERS)} onChange={(weather) => set({ weather: weather as Weather | undefined })} />
+          <Pick label="How it changes" value={step.how ?? "fade"} options={named(TRANSITIONS)} onChange={(how) => set({ how: how === "fade" ? undefined : (how as Transition) })} />
         </>
       );
     case "show":
       return (
         <>
-          <Pick label="Who comes in" value={step.who} options={peopleOptions()} onChange={(who) => who && set({ who, face: undefined })} />
+          <PersonPick label="Who comes in" value={step.who} onChange={(who) => who && set({ who, face: undefined })} />
           <FacePick who={step.who} value={step.face} none="Usual face" onChange={(face) => set({ face })} />
           <Pick label="Where" value={step.at} none="Anywhere" options={named(SPOTS)} onChange={(at) => set({ at: at as Spot | undefined })} />
           <Pick label="How" value={step.move} none="Just there" options={named(MOVES).filter(([id]) => id !== "cut")} onChange={(move) => set({ move: move as Move | undefined })} />
@@ -352,8 +390,53 @@ function StepFields({ step, set }: { step: Step; set: (part: Partial<Step>, key?
       );
     case "hide":
       return <Pick label="Who leaves" value={step.who} options={[["all", "Everyone"], ...peopleOptions()]} onChange={(who) => who && set({ who })} />;
+    case "zoom":
+      return <Pick label="Close to" value={step.who || undefined} none="Back to everyone" options={peopleOptions()} onChange={(who) => set({ who: who ?? "" })} />;
+    case "chat":
+      return (
+        <>
+          <PersonPick label="With whom" value={step.name || undefined} none="Put the phone away" others={step.name && !peopleOptions().some(([id]) => id === step.name) ? [[step.name, step.name]] : []} onChange={(name) => set({ name: name ?? "" })} />
+          {step.name && (
+            <Pick
+              label="On what"
+              value={step.on ?? "phone"}
+              options={[
+                ["phone", "on the phone"],
+                ["computer", "on the computer"],
+              ]}
+              onChange={(on) => set({ on: on === "computer" ? "computer" : undefined })}
+            />
+          )}
+        </>
+      );
+    case "play":
+      return (
+        <>
+          <GamePick label="Game" value={step.game} onChange={(game) => game && set({ game })} />
+          <span className="hint">gives</span>
+          <ValuePick label="What gets the result" value={step.value ?? ""} none="nothing" onChange={(value) => set({ value: value || undefined })} />
+          <TextInput aria-label="Options of the game" value={optionsOf(step)} placeholder={/Options: ([^.]*)/.exec(BUILT_IN[step.game]?.about ?? "") ? "level=2 rounds=3" : "Options, such as level=2"} title={BUILT_IN[step.game]?.about} onChange={(event) => set({ options: readOptions(event.target.value) }, "options")} />
+        </>
+      );
+    case "ask":
+      return (
+        <>
+          <TextInput aria-label="The question" value={step.text} onChange={(event) => set({ text: event.target.value }, "text")} />
+          <span className="hint">goes to</span>
+          <ValuePick label="What keeps the answer" kind="string" value={step.name} onChange={(name) => name && set({ name })} />
+        </>
+      );
     case "music":
-      return <SoundPick kind="music" label="Music" none="Stop the music" value={step.name || undefined} onChange={(name) => set({ name: name ?? "" })} />;
+      return (
+        <>
+          <SoundPick kind="music" label="Music" none="Stop the music" value={step.name || undefined} onChange={(name) => set({ name: name ?? "", ...(!name && { loop: undefined }) })} />
+          {step.name && (
+            <button className={step.loop ? "icon-button on" : "icon-button"} aria-pressed={Boolean(step.loop)} title={step.loop ? "It never rests. Good for rain or a crowd" : "It rests after a few minutes. Click to keep it on forever"} aria-label="Never rests" onClick={() => set({ loop: step.loop ? undefined : true })}>
+              ∞
+            </button>
+          )}
+        </>
+      );
     case "sound":
       return <SoundPick kind="sounds" label="Sound" value={step.name} onChange={(name) => name && set({ name })} />;
     case "set":
@@ -384,8 +467,21 @@ function StepFields({ step, set }: { step: Step; set: (part: Partial<Step>, key?
     case "later":
       return (
         <>
-          <NumberInput label="Lines until it cuts in" min={0} value={step.lines} onChange={(lines) => set({ lines }, "lines")} />
-          <span className="hint">lines later</span>
+          <Pick
+            label="What happens"
+            value={step.lines === undefined ? "stop" : "after"}
+            options={[
+              ["after", "After"],
+              ["stop", "Call off"],
+            ]}
+            onChange={(what) => set({ lines: what === "stop" ? undefined : 3 })}
+          />
+          {step.lines !== undefined && (
+            <>
+              <NumberInput label="Lines until it cuts in" min={0} value={step.lines} onChange={(lines) => set({ lines }, "lines")} />
+              <span className="hint">lines:</span>
+            </>
+          )}
           <Pick label="Scene that cuts in" value={step.scene} options={sceneOptions()} onChange={(scene) => scene && set({ scene })} />
         </>
       );
@@ -399,23 +495,30 @@ function newCondition(): Condition {
   return typeof info.start === "number" ? [{ name, is: ">=", value: 1 }] : [{ name, is: "==", value: typeof info.start === "boolean" ? true : "" }];
 }
 
+export type Mode = "goes" | "asks" | "ends";
+export const modeOf = (scene: Scene): Mode => (scene.choices?.length ? "asks" : scene.ending ? "ends" : "goes");
+/** Changes what comes after a scene, keeping where it went. */
+export function setMode(scene: Scene, to: Mode) {
+  if (to === modeOf(scene)) return;
+  const onward = scene.go?.find((go) => !go.if)?.to ?? scene.choices?.[0]?.to ?? "";
+  delete scene.go;
+  delete scene.choices;
+  delete scene.ending;
+  if (to === "goes" && onward) scene.go = [{ to: onward }];
+  if (to === "asks") scene.choices = [{ text: "Yes", to: onward, steps: [] }, { text: "No", to: "", steps: [] }];
+  if (to === "ends") scene.ending = { title: "The End" };
+}
+
 function After(props: SectionProps) {
   const { scene, change } = props;
-  const mode = scene.choices?.length ? "asks" : scene.ending ? "ends" : "goes";
-  const setMode = (to: typeof mode) => {
-    if (to === mode) return;
-    change((draft) => {
-      const onward = draft.go?.find((go) => !go.if)?.to ?? draft.choices?.[0]?.to ?? "";
-      delete draft.go;
-      delete draft.choices;
-      delete draft.ending;
-      if (to === "goes" && onward) draft.go = [{ to: onward }];
-      if (to === "asks") draft.choices = [{ text: "Yes", to: onward, steps: [] }, { text: "No", to: "", steps: [] }];
-      if (to === "ends") draft.ending = { title: "The End" };
-    });
-  };
+  const mode = modeOf(scene);
+  const end = useStudio((state) => state.step >= scene.steps.length);
+  const room = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (end) room.current?.scrollIntoView({ block: "nearest" });
+  }, [end]);
   return (
-    <section>
+    <section ref={room} className={end ? "after current" : "after"}>
       <h3>And then</h3>
       <div className="switch wide" role="radiogroup" aria-label="And then">
         {(
@@ -425,7 +528,7 @@ function After(props: SectionProps) {
             ["ends", "Ends the story"],
           ] as const
         ).map(([value, label]) => (
-          <button key={value} role="radio" aria-checked={mode === value} onClick={() => setMode(value)}>
+          <button key={value} role="radio" aria-checked={mode === value} onClick={() => change((draft) => setMode(draft, value))}>
             {label}
           </button>
         ))}
@@ -471,7 +574,7 @@ function Exits({ id, scene, change }: SectionProps) {
   return (
     <>
       {conditional.map((go, index) => (
-        <div className="card" key={index}>
+        <div className="box" key={index}>
           <ConditionFields
             value={go.if!}
             onChange={(condition) => setGo(condition ? conditional.map((one, at) => (at === index ? { ...one, if: condition } : one)) : conditional.filter((_, at) => at !== index), otherwise, `go-${index}`)}
@@ -505,7 +608,7 @@ function Choices({ id, scene, change }: SectionProps) {
   return (
     <>
       {choices.map((choice, index) => (
-        <div className="card" key={index}>
+        <div className="box" key={index}>
           <div className="row">
             <TextInput
               aria-label={`Choice ${index + 1}`}
@@ -515,6 +618,20 @@ function Choices({ id, scene, change }: SectionProps) {
             />
             <button className="icon-button" aria-label="Move up" disabled={index === 0} onClick={() => change((draft) => draft.choices!.splice(index - 1, 0, ...draft.choices!.splice(index, 1)))}>
               <ArrowUp size={14} />
+            </button>
+            <button
+              className={choice.spot ? "icon-button on" : "icon-button"}
+              aria-pressed={Boolean(choice.spot)}
+              aria-label="A point on the picture"
+              title={choice.spot ? "It is a point on the picture. Drag it in Stage" : "Make it a point on the picture, as on a map"}
+              onClick={() =>
+                change((draft) => {
+                  if (choice.spot) delete draft.choices![index].spot;
+                  else draft.choices![index].spot = { x: Math.min(85, 20 + index * 20), y: 45 };
+                })
+              }
+            >
+              <MapPin size={14} />
             </button>
             <button
               className={choice.if ? "icon-button on" : "icon-button"}
@@ -548,7 +665,7 @@ function Choices({ id, scene, change }: SectionProps) {
             <span className="row-label">goes to</span>
             <Pick label="Goes to" value={choice.to || undefined} options={sceneOptions(id)} onChange={(to) => change((draft) => (draft.choices![index].to = to ?? ""))} />
             {!choice.to && (
-              <button className="link" onClick={() => addScene({ scene: id, choice: index })}>
+              <button className="link" onClick={() => addScene({ scene: id, exit: `choice-${index}` })}>
                 New scene
               </button>
             )}
