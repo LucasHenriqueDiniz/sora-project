@@ -1,0 +1,114 @@
+== morning_walk
+@chapter Chapter 1: Morning Journey
+@place street
+@music jazzy
+@show rin fade
+
+It's a beautiful morning as you head to school...
+rin happy: I hope today will be a good day.
+
+-> money_on_the_ground
+
+== money_on_the_ground
+@place street
+
+Something catches your eye on the ground...
+It's a ¥1000 bill! Someone must have dropped it.
+
+* Take the money -> take_money
+    @set money +1000
+    @set took_money = true
+    @notice You got ¥1000
+* Leave it there -> leave_money
+    @notice You decided to be honest
+
+== take_money "Finders keepers"
+@place street
+@sound coins-falling
+@show rin happy
+
+rin: Well... finders keepers!
+You put the money in your pocket, feeling a bit guilty.
+
+-> cat_in_a_box
+
+== leave_money "Honest"
+@place street
+@show rin
+@later 1 cat_jumpscare
+
+rin: Someone might really need this money...
+You leave the money where you found it, feeling good about your decision.
+
+-> cat_in_a_box
+
+== cat_in_a_box "A cat in a box"
+@place street
+@show cat box fade
+
+As you continue walking, you hear a soft meow...
+@shake
+cat: AAAAAAAAAAAAAAAAAAAAAAAAAAA!
+A small cat is sitting in a cardboard box, looking hungry.
+@shake
+cat: AAAAAAAAAAAAAAAAAAAAAAAAAAA!
+
+* Help the cat -> help_cat
+    @set saved_cat = true
+    @set cat_bond +50
+    @notice The cat seems grateful
+* Ignore it and go to school -> school_entrance
+    @notice You left the cat behind
+
+== help_cat "Feed the cat"
+@place street
+@show cat happy bounce
+@show rin happy
+
+rin: Here kitty... I have some food for you.
+The cat happily accepts your offering.
+cat: Meow! (Thank you!)
+
+-> school_entrance
+
+== school_entrance "School gate"
+@place school
+@sound school-bell
+@show aiko fade
+@show hana fade
+
+You arrive at school and see your friends at the entrance.
+@voice hello
+aiko: Hey! Good morning!
+
+* Good morning! -> friendly_response
+    @set aiko_bond +10
+    @set hana_bond +10
+    @notice Your friends liked that
+* Whatever... (be rude) -> rude_response
+    @set aiko_bond -20
+    @set hana_bond -20
+    @notice Your friends did not like that
+
+== friendly_response "Good mood"
+@place school
+@show aiko happy
+@show hana happy
+
+aiko: You seem in a good mood today!
+hana: Let's have lunch together later!
+rin: Sure, that would be great!
+
+-> next_morning
+
+== rude_response "Bad mood"
+@place school
+@show aiko angry
+@show hana angry
+
+@voice what
+aiko: What's your problem?
+hana: Just ignore them...
+Your friends walk away, clearly upset.
+
+-> next_morning

@@ -3,26 +3,30 @@ import { Animated, Image, StyleSheet, Text, useWindowDimensions, View } from "re
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, WIDE } from "@/constants/theme";
-import { backgrounds } from "@/data/backgrounds";
 import { playMusic } from "@/lib/audio";
+import { placeFile, source, useSize } from "@/lib/bundle";
 import { usePlayer } from "@/lib/player";
 import Button from "./Button";
 import CreditsPanel from "./CreditsPanel";
 import Panel from "./Panel";
+import SavesPanel from "./SavesPanel";
 import SettingsPanel from "./SettingsPanel";
 
 export default function TitleScreen() {
-  const { story, saved, preview, begin, resume } = usePlayer();
-  const [open, setOpen] = useState<"settings" | "credits" | "restart" | null>(null);
+  const { bundle, auto, saves, preview, endings, begin, open: resume } = usePlayer();
+  const { story } = bundle;
+  const cover = placeFile(bundle, story.cover);
+  const size = useSize(cover);
+  const [open, setOpen] = useState<"settings" | "credits" | "restart" | "load" | null>(null);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const wide = width >= WIDE;
   const rise = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    playMusic(null);
+    playMusic(story.theme ? bundle.files[bundle.library.music[story.theme]] : undefined);
     Animated.timing(rise, { toValue: 1, duration: 900, useNativeDriver: true }).start();
-  }, [rise]);
+  }, [rise, bundle, story.theme]);
 
   const lift = (distance: number) => ({
     opacity: rise,
@@ -31,7 +35,7 @@ export default function TitleScreen() {
 
   return (
     <View style={styles.screen}>
-      <Image source={backgrounds.title} style={sky(width, height)} resizeMode="cover" />
+      {cover !== undefined && size && <Image source={source(cover)} style={frame(width, height, size, story.coverFocus)} resizeMode="cover" />}
       <LinearGradient colors={["rgba(23,18,43,0)", "rgba(23,18,43,0.25)", "rgba(23,18,43,0.88)"]} style={StyleSheet.absoluteFill} />
       <View style={[styles.content, wide && styles.contentWide, { paddingTop: insets.top + (wide ? 64 : 88), paddingBottom: insets.bottom + 24 }]}>
         <Animated.View style={lift(-16)}>
@@ -39,36 +43,40 @@ export default function TitleScreen() {
           {!!story.author && <Text style={styles.author}>{story.author}</Text>}
         </Animated.View>
         <Animated.View style={[styles.menu, lift(24)]}>
-          {saved && <Button main label="Continue" icon="play" onPress={resume} />}
+          {auto && <Button main label="Continue" icon="play" onPress={() => resume(auto)} />}
           <Button
-            main={!saved}
-            label={saved ? "Start over" : "Play"}
-            icon={saved ? "refresh" : "play"}
-            onPress={() => (saved && !preview ? setOpen("restart") : begin())}
+            main={!auto}
+            label={auto ? "New game" : "Play"}
+            icon={auto ? "refresh" : "play"}
+            onPress={() => (auto && !preview ? setOpen("restart") : begin())}
           />
+          {!preview && saves.some(Boolean) && <Button label="Load" icon="bookmark-outline" onPress={() => setOpen("load")} />}
           <Button label="Settings" icon="options-outline" onPress={() => setOpen("settings")} />
-          <Button label="Credits" icon="heart-outline" onPress={() => setOpen("credits")} />
+          {!!story.credits?.length && <Button label="Credits" icon="heart-outline" onPress={() => setOpen("credits")} />}
+          {endings.length > 0 && <Text style={styles.endings}>Endings found: {endings.join(", ")}</Text>}
         </Animated.View>
       </View>
 
       {open === "settings" && <SettingsPanel onClose={() => setOpen(null)} />}
+      {open === "load" && <SavesPanel mode="load" onClose={() => setOpen(null)} />}
       {open === "credits" && <CreditsPanel onClose={() => setOpen(null)} />}
       {open === "restart" && (
-        <Panel title="Start over?" onClose={() => setOpen(null)}>
-          <Text style={styles.warning}>The story goes back to the first line, and your save is replaced.</Text>
-          <Button main label="Start over" onPress={() => begin()} />
-          <Button label="Keep my save" onPress={() => setOpen(null)} />
+        <Panel title="New game?" onClose={() => setOpen(null)}>
+          <Text style={styles.warning}>“Continue” will follow the new game from now on. The saves you made yourself stay.</Text>
+          <Button main label="Start from the first line" onPress={begin} />
+          <Button label="Not now" onPress={() => setOpen(null)} />
         </Panel>
       )}
     </View>
   );
 }
 
-/** Covers the screen. On a narrow one it slides to keep the sunset in view, which sits right of the dark roof. */
-function sky(width: number, height: number) {
-  const full = Math.max(width, height * 2.007);
-  const left = Math.max(width - full, Math.min(0, width / 2 - full * 0.56));
-  return { position: "absolute" as const, top: 0, left, width: full, height: Math.max(height, width / 2.007) };
+/** Covers the screen with a picture. A narrow one slides to keep the part that matters in view. */
+function frame(width: number, height: number, size: { width: number; height: number }, focus = 0.5) {
+  const ratio = size.width / size.height;
+  const full = Math.max(width, height * ratio);
+  const left = Math.max(width - full, Math.min(0, width / 2 - full * focus));
+  return { position: "absolute" as const, top: 0, left, width: full, height: Math.max(height, width / ratio) };
 }
 
 const styles = StyleSheet.create({
@@ -87,5 +95,6 @@ const styles = StyleSheet.create({
   titleWide: { fontSize: 84, lineHeight: 98, maxWidth: 760 },
   author: { fontFamily: fonts.strong, fontSize: 16, color: colors.cream, marginTop: 8, opacity: 0.9 },
   menu: { gap: 10, width: "100%", maxWidth: 320 },
+  endings: { fontFamily: fonts.text, fontSize: 14, lineHeight: 20, color: colors.haze, marginTop: 4 },
   warning: { fontFamily: fonts.text, fontSize: 16, lineHeight: 24, color: colors.cream, marginBottom: 6 },
 });

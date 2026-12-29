@@ -7,10 +7,13 @@ interface Props {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  scrollRef?: React.Ref<ScrollView>;
+  /** The content got its size, or changed it. */
+  onSize?: () => void;
 }
 
 /** A sheet over the game. Closes on the X, on a tap outside, on Esc and on Android's back button. */
-export default function Panel({ title, onClose, children }: Props) {
+export default function Panel({ title, onClose, children, scrollRef, onSize }: Props) {
   useEffect(() => {
     if (Platform.OS !== "web") return;
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -29,7 +32,7 @@ export default function Panel({ title, onClose, children }: Props) {
               <Ionicons name="close" size={26} color={colors.haze} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+          <ScrollView ref={scrollRef} onContentSizeChange={onSize} contentContainerStyle={styles.body}>
             {children}
           </ScrollView>
         </View>

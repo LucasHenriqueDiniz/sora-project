@@ -1,0 +1,196 @@
+== next_morning "Did you save the cat?"
+@chapter Chapter 2: School Day
+@music quirky
+
+-> morning_with_cat [if saved_cat]
+-> normal_morning
+
+== morning_with_cat "Morning with the cat"
+@place room-day
+@show cat happy bounce
+
+cat: Meow! (Good morning!)
+
+-> lunch_choice
+
+== normal_morning "Ordinary morning"
+@place room-day
+@show rin fade
+
+Another ordinary morning...
+rin: Time to get ready for school.
+
+-> lunch_choice
+
+== lunch_choice "What's for lunch?"
+@place kitchen
+
+Time to prepare lunch. What should you have?
+
+* Make a milkshake -> go_to_school
+    @set had_milkshake = true
+    @later 6 stomach_ache
+* Cook some eggs -> go_to_school
+    @set had_eggs = true
+
+== go_to_school "Back at school"
+@place school
+@sound school-bell
+@show aiko fade
+@show hana fade
+
+You arrive at school and see your friends...
+
+-> friendly_greeting [if aiko_bond > 0]
+-> hostile_greeting
+
+== friendly_greeting "Nice to see you"
+@place school
+@show aiko happy
+@show hana happy
+
+@voice hello
+aiko: Hey! Good morning!
+@voice actually
+hana: Nice to see you!
+
+-> time_passes
+
+== hostile_greeting "Cold welcome"
+@place school
+@show aiko angry
+@show hana angry
+
+aiko: Ugh, look who's here...
+hana: Whatever...
+
+-> time_passes
+
+== time_passes "Lunch bell"
+@place school
+@sound school-bell
+
+Time passes... It's lunch time!
+
+-> lunch_with_friends [if aiko_bond > 0]
+-> lunch_alone
+
+== lunch_with_friends "Lunch together"
+@place cafe
+@show aiko happy fade
+@show hana happy fade
+
+@voice hello
+aiko: Let's have lunch together!
+@voice laughter
+hana: I found this great new spot in the cafeteria!
+@voice what
+aiko: A milkshake for lunch? That's... interesting. [if had_milkshake]
+aiko: Those eggs smell delicious! [if had_eggs]
+
+-> normal_lunch
+
+== lunch_alone
+@place cafe
+@show rin sad fade
+
+rin: Guess I'll eat alone... again.
+
+-> back_to_class
+
+== back_to_class "A quiet day"
+@place school
+
+Back to class...
+
+@ending "A quiet day" Nobody saved you a seat. Maybe tomorrow starts with a good morning.
+
+== stomach_ache
+@place cafe
+@show rin sad shake
+@show aiko
+@show hana
+@set had_stomach_ache = true
+
+rin: Ugh... my stomach...
+@voice what
+aiko: Are you okay? You look pale...
+@voice actually
+hana: Maybe you should go to the nurse's office?
+@shake
+rin: No, I... I need to find a bathroom!
+@place school
+@sound door-close
+You run back to school and lock the bathroom door just in time.
+@sound stomach
+\*Embarrassing sounds*
+rin neutral: That was close...
+@place cafe
+aiko: You're okay, right?
+
+== cat_jumpscare
+@place memorial
+@show cat bounce
+@sound stomach
+
+A cat jumpscare!
+@sound school-bell
+@shake
+@voice laughter
+cat: MUAAAAAAAAAAAAAAAAAAAAAAAHAHAH! JUMPSCARE UNIVERSAL!
+
+== normal_lunch "Peaceful lunch"
+@place cafe
+@show aiko happy
+@show hana happy
+@later 1 cat_jumpscare
+
+You enjoy a peaceful lunch with your friends...
+aiko: Your eggs look delicious! Want to try some of mine? [if had_eggs]
+aiko: You can't live on milkshakes. Want to try some of mine? [if had_milkshake]
+rin: Thanks, but I brought my own lunch today.
+hana: Always so prepared! That's just like you.
+@voice laughter
+hana: Good thing you already... you know... earlier. Now you can eat properly! [if had_stomach_ache]
+rin: Please, let's not talk about that... [if had_stomach_ache]
+
+-> afternoon_class
+
+== afternoon_class "After school plans"
+@place school
+@show aiko happy
+@show hana happy
+
+The afternoon classes begin...
+aiko: Hey, want to study together after school?
+hana: Yeah, we could go to the library!
+
+* Sure, sounds fun! -> study_session
+    @set aiko_bond +10
+    @set hana_bond +10
+    @notice Your friends are happy
+* Sorry, not today... -> go_home
+    @set aiko_bond -5
+    @set hana_bond -5
+    @notice Your friends seem disappointed
+
+== study_session
+@place living-room
+@show aiko happy fade
+@show hana happy fade
+
+You spend a productive afternoon studying with your friends...
+@voice thank-you
+aiko: Thanks for helping me understand that math problem!
+hana: We should do this more often!
+
+@ending "Good company" The homework is done, and tomorrow someone will be waiting for you at the gate.
+
+== go_home "Home early"
+@place street
+@show rin fade
+
+You decide to head home early...
+rin sad: Maybe I should have stayed... but I'm so tired...
+
+@ending "An early night" You were asleep before the sun went down. Your friends will ask again.

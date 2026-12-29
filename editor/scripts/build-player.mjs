@@ -13,6 +13,8 @@ if (!existsSync(path.join(engine, "node_modules"))) {
   process.exit(1);
 }
 
+// The engine packs a story before it builds. The editor then plays the open one instead.
+execSync("node sora.ts pack", { cwd: path.dirname(engine), stdio: "inherit" });
 execSync(`npx expo export --platform web --output-dir "${output}"`, {
   cwd: engine,
   stdio: "inherit",

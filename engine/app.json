@@ -28,12 +28,6 @@
       "favicon": "./assets/images/favicon.png",
       "name": "Sora Engine",
       "shortName": "Sora"
-    },
-    "plugins": [
-      "expo-router"
-    ],
-    "experiments": {
-      "typedRoutes": true
     }
   }
 }

@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "@/constants/theme";
-import { playSound } from "@/lib/audio";
+import { click } from "@/lib/audio";
 
 interface Props {
   label: string;
@@ -18,7 +18,7 @@ export default function Button({ label, onPress, icon, main }: Props) {
     <Pressable
       accessibilityRole="button"
       onPress={() => {
-        playSound("click");
+        click();
         onPress();
       }}
       style={(state) => {

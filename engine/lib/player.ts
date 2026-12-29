@@ -1,28 +1,65 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { create } from "zustand";
-import sample from "@/data/story.json";
-import { advance, canResume, choose, parseStory, start, type Choice, type Progress, type Step, type Story } from "./story";
+import { advance, canResume, choose, currentLine, fill, openChoices, start } from "@core/run.ts";
+import type { Choice, Cue, Progress, Turn } from "@core/types.ts";
+import { files } from "@/story/files";
+import packed from "@/story/story.json";
+import { load, placeFile, prepare, type Bundle } from "./bundle";
 
-const SAVE = "sora:save";
-/** The editor leaves a story here before it opens the engine with ?preview. */
+/** The editor leaves a story here before it opens the engine with ?preview, and again when the story changes. */
 const PREVIEW = "sora:preview";
+/** How many lines back the player can go. */
+const MEMORY = 200;
+/** How many of those a save keeps. */
+const SAVED_MEMORY = 60;
+export const SLOTS = 8;
+
+/** A line the player has been through, and what they picked after it. */
+export interface Moment {
+  progress: Progress;
+  picked?: string;
+}
+
+export interface Save {
+  progress: Progress;
+  past: Moment[];
+  /** When it was made, in milliseconds. */
+  at: number;
+  line: string;
+}
 
 interface Player {
   ready: boolean;
   /** Opened by the editor: nothing is saved. */
   preview: boolean;
-  story: Story;
+  bundle: Bundle;
   screen: "title" | "game";
   progress: Progress | null;
-  saved: Progress | null;
+  /** What happened on the way to this line. Changes on every step, even when empty. */
+  cues: Cue[];
+  past: Moment[];
+  /** The player came back to this line, so it does not get typed again. */
+  again: boolean;
   notices: { id: number; text: string }[];
+  /** The save the engine keeps by itself, and the ones the player made. */
+  auto: Save | null;
+  saves: (Save | null)[];
+  seen: Record<string, true>;
+  /** Nobody had read this line before. Skipping stops here. */
+  fresh: boolean;
+  endings: string[];
+  playing: "by-hand" | "auto" | "skip";
 
   load: () => Promise<void>;
-  begin: (from?: string) => void;
-  resume: () => void;
+  begin: () => void;
+  open: (save: Save) => void;
+  save: (slot: number) => void;
   next: () => void;
   choose: (choice: Choice) => void;
+  /** Undoes the last line, choices included. */
+  back: () => void;
+  play: (how: Player["playing"]) => void;
   toTitle: () => void;
   dismiss: (id: number) => void;
 }
@@ -30,66 +67,161 @@ interface Player {
 let noticeId = 0;
 
 export const usePlayer = create<Player>((set, get) => {
-  const show = ({ progress, notices }: Step) => {
-    set((state) => ({
+  const key = (name: string) => `sora:${get().bundle.story.title}:${name}`;
+  const store = (name: string, value: unknown) => {
+    if (!get().preview) AsyncStorage.setItem(key(name), JSON.stringify(value)).catch(() => {});
+  };
+  const recall = async <T>(name: string, fallback: T): Promise<T> => {
+    try {
+      return (JSON.parse((await AsyncStorage.getItem(key(name))) ?? "null") as T) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
+  const snapshot = (progress: Progress, past: Moment[]): Save => {
+    const line = currentLine(get().bundle.story, progress);
+    return { progress, past: past.slice(-SAVED_MEMORY), at: Date.now(), line: line ? fill(line.text, progress.values) : "" };
+  };
+
+  const show = ({ progress, cues }: Turn, past: Moment[], again = false) => {
+    const { bundle, endings, seen, notices, progress: before } = get();
+    if (before?.scene !== progress.scene) prepare(bundle, progress.scene);
+    const auto = progress.ended ? null : snapshot(progress, past);
+    const mark = lineKey(bundle, progress);
+    set({
       screen: "game",
       progress,
-      saved: progress.ended ? null : progress,
-      notices: [...state.notices, ...notices.map((text) => ({ id: ++noticeId, text }))],
-    }));
-    if (get().preview) return;
-    const write = progress.ended
-      ? AsyncStorage.removeItem(SAVE)
-      : AsyncStorage.setItem(SAVE, JSON.stringify({ title: get().story.title, progress }));
-    write.catch(() => {});
+      cues,
+      again,
+      past: past.slice(-MEMORY),
+      auto,
+      fresh: Boolean(mark && !seen[mark]),
+      seen: mark ? { ...seen, [mark]: true } : seen,
+      notices: [...notices, ...cues.flatMap((cue) => (cue.do === "notice" ? [{ id: ++noticeId, text: cue.text }] : []))],
+    });
+    store("auto", auto);
+    if (mark && !seen[mark]) store("seen", get().seen);
+    if (progress.ended && !endings.includes(progress.ended.title)) {
+      set({ endings: [...endings, progress.ended.title] });
+      store("endings", get().endings);
+    }
+    if (progress.ended) set({ playing: "by-hand" });
+    tell();
+  };
+
+  /** Lets the editor show where the story is and what the values are. */
+  const tell = () => {
+    const { preview, progress, screen } = get();
+    if (preview) window.parent.postMessage({ sora: "progress", progress: screen === "game" ? progress : null }, window.location.origin);
+  };
+
+  const readPreview = (): Bundle | null => {
+    try {
+      const bundle = JSON.parse(window.localStorage.getItem(PREVIEW) ?? "null") as Bundle | null;
+      return bundle?.story?.scenes && bundle.library && bundle.files ? bundle : null;
+    } catch {
+      return null;
+    }
   };
 
   return {
     ready: false,
     preview: false,
-    story: sample as unknown as Story,
+    bundle: { ...(packed as unknown as Omit<Bundle, "files">), files },
     screen: "title",
     progress: null,
-    saved: null,
+    cues: [],
+    past: [],
+    again: false,
     notices: [],
+    auto: null,
+    saves: Array(SLOTS).fill(null),
+    seen: {},
+    fresh: false,
+    endings: [],
+    playing: "by-hand",
 
     load: async () => {
       const query = Platform.OS === "web" ? new URLSearchParams(window.location.search) : null;
-      if (query?.has("preview")) {
-        try {
-          const story = parseStory(window.localStorage.getItem(PREVIEW) ?? "");
-          set({ ready: true, preview: true, story });
-          const from = query.get("from");
-          if (from) get().begin(from);
-          return;
-        } catch {
-          // No story left by the editor: play the sample.
-        }
+      const bundle = query?.has("preview") ? readPreview() : null;
+      if (query && bundle) {
+        set({ preview: true, bundle });
+        const scene = query.get("scene");
+        if (scene && bundle.story.scenes[scene]) show(start(bundle.story, scene, Number(query.get("step") ?? 0)), []);
+        set({ ready: true });
+        // The story changed in the editor: stay on the same line whenever it still exists.
+        window.addEventListener("storage", (event) => {
+          const next = event.key === PREVIEW ? readPreview() : null;
+          if (!next) return;
+          const { progress } = get();
+          set({ bundle: next });
+          if (!progress || progress.ended) return;
+          if (!next.story.scenes[progress.scene]) return get().toTitle();
+          const last = next.story.scenes[progress.scene].steps.length - 1;
+          const { stage } = start(next.story, progress.scene, Math.min(progress.step, last)).progress;
+          set({ progress: { ...progress, step: Math.min(progress.step, last), stage }, cues: [] });
+        });
+        return;
       }
-      let saved: Progress | null = null;
-      try {
-        const save = JSON.parse((await AsyncStorage.getItem(SAVE)) ?? "null");
-        if (save?.title === get().story.title && canResume(get().story, save.progress)) saved = save.progress;
-      } catch {
-        // A broken save counts as no save.
-      }
-      set({ ready: true, saved });
+      const { story } = get().bundle;
+      const fits = (save: Save | null) => (save && canResume(story, save.progress) ? { ...save, past: (save.past ?? []).filter((moment) => canResume(story, moment.progress)) } : null);
+      const [auto, saves, seen, endings] = await Promise.all([
+        recall<Save | null>("auto", null),
+        recall<(Save | null)[]>("saves", []),
+        recall<Record<string, true>>("seen", {}),
+        recall<string[]>("endings", []),
+      ]);
+      const cover = placeFile(get().bundle, story.cover);
+      if (cover !== undefined) await load(cover);
+      set({ ready: true, auto: fits(auto), saves: Array.from({ length: SLOTS }, (_, slot) => fits(saves[slot] ?? null)), seen, endings });
+      prepare(get().bundle, story.start);
     },
 
-    begin: (from) => {
-      set({ notices: [] });
-      show(start(get().story, from));
+    begin: () => {
+      set({ notices: [], playing: "by-hand" });
+      show(start(get().bundle.story), []);
     },
-    resume: () => set((state) => ({ screen: "game", progress: state.saved, notices: [] })),
+    open: (save) => {
+      set({ notices: [], playing: "by-hand" });
+      show({ progress: save.progress, cues: [] }, save.past, true);
+    },
+    save: (slot) => {
+      const { progress, past, saves } = get();
+      if (!progress || progress.ended) return;
+      set({ saves: saves.map((save, index) => (index === slot ? snapshot(progress, past) : save)) });
+      store("saves", get().saves);
+    },
     next: () => {
-      const { story, progress } = get();
-      if (progress && !progress.ended) show(advance(story, progress));
+      const { bundle, progress, past } = get();
+      if (!progress || progress.ended || openChoices(bundle.story, progress).length) return;
+      show(advance(bundle.story, progress), [...past, { progress }]);
     },
     choose: (choice) => {
-      const { story, progress } = get();
-      if (progress && !progress.ended) show(choose(story, progress, choice));
+      const { bundle, progress, past } = get();
+      if (progress && !progress.ended) show(choose(bundle.story, progress, choice), [...past, { progress, picked: fill(choice.text, progress.values) }]);
     },
-    toTitle: () => set({ screen: "title", notices: [] }),
+    back: () => {
+      const { past } = get();
+      const last = past[past.length - 1];
+      if (!last) return;
+      set({ playing: "by-hand", notices: [] });
+      show({ progress: last.progress, cues: [] }, past.slice(0, -1), true);
+    },
+    play: (playing) => set({ playing }),
+    toTitle: () => {
+      set({ screen: "title", notices: [], playing: "by-hand" });
+      tell();
+    },
     dismiss: (id) => set((state) => ({ notices: state.notices.filter((notice) => notice.id !== id) })),
   };
 });
+
+/** Names a line by its words too, so an edited line counts as new. */
+function lineKey({ story }: Bundle, progress: Progress): string | null {
+  const line = currentLine(story, progress);
+  if (!line) return null;
+  let hash = 0;
+  for (let index = 0; index < line.text.length; index++) hash = (hash * 31 + line.text.charCodeAt(index)) | 0;
+  return `${progress.scene}:${(hash >>> 0).toString(36)}`;
+}

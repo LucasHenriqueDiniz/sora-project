@@ -1,0 +1,10 @@
+{
+  "name": "sora-engine",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test core/core.test.ts",
+    "sora": "node sora.ts"
+  }
+}

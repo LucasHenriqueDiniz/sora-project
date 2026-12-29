@@ -1,0 +1,77 @@
+{
+  "title": "A Day with Rin",
+  "author": "Sora Engine sample",
+  "start": "morning_walk",
+  "cover": "sunset-sky",
+  "coverFocus": 0.56,
+  "people": {
+    "rin": {
+      "name": "Rin"
+    },
+    "aiko": {
+      "name": "Aiko"
+    },
+    "hana": {
+      "name": "Hana"
+    },
+    "cat": {
+      "name": "Cat"
+    }
+  },
+  "values": {
+    "money": {
+      "start": 0,
+      "label": "Wallet",
+      "unit": "¥",
+      "show": "money"
+    },
+    "cat_bond": {
+      "start": 0,
+      "show": "friend",
+      "who": "cat"
+    },
+    "aiko_bond": {
+      "start": 0,
+      "show": "friend",
+      "who": "aiko"
+    },
+    "hana_bond": {
+      "start": 0,
+      "show": "friend",
+      "who": "hana"
+    },
+    "took_money": {
+      "start": false
+    },
+    "saved_cat": {
+      "start": false
+    },
+    "had_milkshake": {
+      "start": false
+    },
+    "had_eggs": {
+      "start": false
+    },
+    "had_stomach_ache": {
+      "start": false
+    }
+  },
+  "credits": [
+    {
+      "what": "Backgrounds and characters",
+      "who": "Noraneko Games"
+    },
+    {
+      "what": "Music and shop sounds",
+      "who": "FulminisIctus, Convenience Store Audio Pack. Music under CC BY-NC 4.0"
+    },
+    {
+      "what": "Voices",
+      "who": "Cici Fyre"
+    },
+    {
+      "what": "Fonts",
+      "who": "Kiwi Maru and Nunito, under the Open Font License"
+    }
+  ]
+}

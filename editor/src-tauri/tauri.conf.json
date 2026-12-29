@@ -7,22 +7,19 @@
     "frontendDist": "../dist"
   },
   "identifier": "com.sora.project",
-  "plugins": {
-    "shell": {
-      "open": true
-    },
-    "dialog": null,
-    "window": {
-      "all": true
-    },
-    "fs": {
-      "requireLiteralLeadingDot": false
-    }
-  },
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../stories/a-day-with-rin/": "sample/"
+    }
   },
   "app": {
     "windows": [
@@ -40,7 +37,11 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
     }
   }
 }
